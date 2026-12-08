@@ -1,4 +1,11 @@
-import { runtimeConfigFromExpo, initFirebase } from '@kinwren/shared';
+import {
+  EmptyState,
+  initFirebase,
+  runtimeConfigFromExpo,
+  useDeviceTokenSync,
+  useFamilySession,
+  useMembershipGuard,
+} from '@kinwren/shared';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -9,6 +16,12 @@ export default function RootLayout() {
       (error) => console.warn('Firebase init failed:', error),
     );
   }, []);
+  useDeviceTokenSync();
+  // Shows a plain message after a parent removes this phone from the family.
+  const removedMessage = useMembershipGuard(useFamilySession());
+  if (removedMessage) {
+    return <EmptyState title="Removed from the family" body={removedMessage} />;
+  }
   return (
     <>
       <StatusBar style="dark" />
