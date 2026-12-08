@@ -1,0 +1,39 @@
+{
+  "name": "kinwren",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Open-source, Android-first family safety app built on Expo and Firebase.",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*",
+    "functions",
+    "firebase"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "lint": "eslint .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "test:rules": "node -e \"require('fs').appendFileSync('firebase-debug.log', '')\" && firebase emulators:exec --only firestore --project demo-kinwren \"npm run test:rules --workspace @kinwren/firebase-rules\"",
+    "setup:check": "node scripts/setup-check.mjs",
+    "validate:android": "node scripts/validate-android.mjs",
+    "prebuild:check": "node scripts/validate-android.mjs --prebuild",
+    "emulators": "firebase emulators:start --project demo-kinwren"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "prettier": "^3.3.0",
+    "typescript": "~5.9.2",
+    "@types/node": "^22.0.0",
+    "typescript-eslint": "^8.0.0",
+    "vitest": "^3.2.0",
+    "firebase-tools": "^15.0.0"
+  }
+}

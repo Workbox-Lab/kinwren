@@ -1,0 +1,41 @@
+import type { ExpoConfig } from 'expo/config';
+
+// Android is the only configured platform. There is no ios section on purpose.
+// Application ids are part of Play, App Check and Firebase identity. Do not change them
+// after a release; forks that publish their own build should change them once, here.
+const config: ExpoConfig = {
+  name: 'Kinwren',
+  slug: 'kinwren-child',
+  version: '0.1.0',
+  orientation: 'portrait',
+  scheme: 'kinwren-child',
+  platforms: ['android'],
+  plugins: [
+    'expo-router',
+    'expo-dev-client',
+    [
+      'expo-build-properties',
+      { android: { compileSdkVersion: 36, targetSdkVersion: 36, minSdkVersion: 26 } },
+    ],
+    '@react-native-firebase/app',
+    '@react-native-firebase/auth',
+    '@react-native-firebase/app-check',
+  ],
+  android: {
+    package: 'org.workboxlab.kinwren.child',
+    // Each deployer supplies their own file. It is git-ignored; see docs/SETUP.md.
+    googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? '../../google-services.json',
+    permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'],
+    // Remove permissions that libraries add by default and this round does not need.
+    blockedPermissions: [
+      'android.permission.READ_EXTERNAL_STORAGE',
+      'android.permission.WRITE_EXTERNAL_STORAGE',
+      'android.permission.SYSTEM_ALERT_WINDOW',
+      'android.permission.RECORD_AUDIO',
+      'android.permission.CAMERA',
+    ],
+  },
+  experiments: { typedRoutes: false },
+};
+
+export default config;

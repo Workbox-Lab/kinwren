@@ -1,0 +1,10 @@
+node_modules
+package-lock.json
+.expo
+android
+site
+docs/README.md
+labels.json
+.github
+LICENSE
+CODE_OF_CONDUCT.md

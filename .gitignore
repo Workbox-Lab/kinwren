@@ -27,3 +27,18 @@ coverage/
 # Secrets
 *.pem
 *.key
+
+# Expo / Android / Firebase (each deployer uses their own project)
+.expo/
+android/
+apps/*/android/
+google-services.json
+GoogleService-Info.plist
+service-account*.json
+*-adminsdk-*.json
+firebase-debug.log
+firestore-debug.log
+ui-debug.log
+functions/lib/
+.firebase/
+.firebaserc

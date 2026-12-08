@@ -1,0 +1,19 @@
+{
+  "_comment": "Shape only. Download the real file from your Firebase project (Project settings > Your apps) and save it as google-services.json, which is git-ignored.",
+  "project_info": { "project_number": "000000000000", "project_id": "your-firebase-project-id" },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:parent",
+        "android_client_info": { "package_name": "org.workboxlab.kinwren.parent" }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:000000000000:android:child",
+        "android_client_info": { "package_name": "org.workboxlab.kinwren.child" }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
