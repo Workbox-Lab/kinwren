@@ -3,7 +3,7 @@ import { Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { COLLECTIONS, MAX_ID_LENGTH, PAIRING, RATE_LIMITS, ROLES, type Role } from './contract';
 import { FlowError } from './errors';
 import { validateName } from './family';
-import { assertNotLimited, recordHit } from './limits';
+import { consume, refund } from './limits';
 
 export function generateCode(): string {
   let code = '';
@@ -64,8 +64,7 @@ export async function createPairingCode(db: Firestore, uid: string, data: unknow
   await requireParent(db, uid, familyId);
 
   const limitKey = `create_uid_${uid}`;
-  await assertNotLimited(db, limitKey, RATE_LIMITS.createPerUidPerHour, RATE_LIMITS.hourMs, now);
-  await recordHit(db, limitKey, RATE_LIMITS.hourMs, now);
+  await consume(db, limitKey, RATE_LIMITS.createPerUidPerHour, RATE_LIMITS.hourMs, now);
 
   const expiresAt = now + PAIRING.ttlMs;
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -108,9 +107,13 @@ export interface Caller {
 export async function redeemPairingCode(db: Firestore, caller: Caller, data: unknown, now: number) {
   const input = (data ?? {}) as Record<string, unknown>;
   const uidKey = `redeem_uid_${caller.uid}`;
-  await assertNotLimited(db, uidKey, RATE_LIMITS.redeemFailuresPerUid, RATE_LIMITS.windowMs, now);
+  // Reserve the attempt before doing anything else, atomically with the limit check. A success
+  // gives it back below, so only failed attempts stay counted.
+  await consume(db, uidKey, RATE_LIMITS.redeemFailuresPerUid, RATE_LIMITS.windowMs, now);
 
   let familyKey: string | undefined;
+  let succeeded = false;
+  let blockedByFamily = false;
   try {
     const displayName = parseName(input.displayName);
     const code = normaliseCode(input.code);
@@ -118,17 +121,17 @@ export async function redeemPairingCode(db: Firestore, caller: Caller, data: unk
 
     const pre = await codeRef.get();
     if (pre.exists) {
-      familyKey = `redeem_family_${pre.get('familyId')}`;
-      await assertNotLimited(
-        db,
-        familyKey,
-        RATE_LIMITS.redeemFailuresPerFamily,
-        RATE_LIMITS.windowMs,
-        now,
-      );
+      const key = `redeem_family_${pre.get('familyId')}`;
+      try {
+        await consume(db, key, RATE_LIMITS.redeemFailuresPerFamily, RATE_LIMITS.windowMs, now);
+        familyKey = key;
+      } catch (error) {
+        blockedByFamily = true; // a blocked attempt is not a failed guess by this uid
+        throw error;
+      }
     }
 
-    return await db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
       const snap = await tx.get(codeRef);
       if (!snap.exists || snap.get('usedAt') !== null || snap.get('expiresAt') <= now) {
         throw new FlowError('not-found', NOT_VALID);
@@ -151,13 +154,11 @@ export async function redeemPairingCode(db: Firestore, caller: Caller, data: unk
       tx.set(memberRef, { role, displayName, joinedAt: now });
       return { familyId, role };
     });
-  } catch (error) {
-    if (error instanceof FlowError && error.code !== 'resource-exhausted') {
-      // Counting is best effort: if the counter write itself fails, the caller still gets the real error.
-      await recordHit(db, uidKey, RATE_LIMITS.windowMs, now).catch(console.error);
-      if (familyKey) await recordHit(db, familyKey, RATE_LIMITS.windowMs, now).catch(console.error);
-    }
-    throw error;
+    succeeded = true;
+    return result;
+  } finally {
+    if (succeeded || blockedByFamily) await refund(db, uidKey, RATE_LIMITS.windowMs, now);
+    if (succeeded && familyKey) await refund(db, familyKey, RATE_LIMITS.windowMs, now);
   }
 }
 

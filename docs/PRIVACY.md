@@ -41,6 +41,7 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 - Account and membership: kept until a parent removes the member or the family is deleted.
 - Pairing codes: usable for 15 minutes and once. The hashed record is removed by a Firestore TTL policy, normally within about a day after it expires (TTL deletion is not immediate, and it only runs once the deployer has deployed the policy). The code itself is never stored.
 - Failed-attempt counters: removed by the same TTL policy.
+- Family id on the child phone: saved in the phone's keystore-backed storage (`expo-secure-store`) so the app can check at start whether it was removed. Deleted when the child is removed or signs out through the removal handler. It stays if the app is uninstalled only until Android clears app data.
 - Notification token: replaced on refresh and deleted on sign-out or member removal. A phone that is offline at sign-out keeps its record until the next sign-in or removal.
 - Planned data (location, activity, check-ins, usage): each will have a fixed retention and will be removed by a Firestore TTL policy. Defaults are set when each feature ships and recorded in the inventory first.
 
@@ -48,7 +49,7 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 
 Member removal is built (below). Family deletion and export are design for later rounds and **not implemented**, apart from deleting documents in your own Firebase console.
 
-- **Delete a member:** built in Round 2a. A parent removes a member; the function deletes the membership document first (access ends at once), then the member's device records, monitoring state, activity, location and alert documents, and the member's unused pairing codes. It does **not** delete the member's sign-in account or revoke their sessions, and a removed parent's device records are deleted for all their families. Data already copied to a phone is not recalled; the child app clears its own local state and signs out when it notices the removal, which needs the phone to be online and the app to be running or opened.
+- **Delete a member:** built in Round 2a. A parent removes a member; the function deletes the membership document first (new reads and writes are refused from then on), then the member's device records, monitoring state, activity, location and alert documents, and the member's unused pairing codes. It does **not** delete the member's sign-in account or revoke their sessions, and a removed parent's device records are deleted for all their families. Data already copied to a phone is not recalled; the child app clears its own local state and signs out when it notices the removal, which needs the phone to be online and the app to be running or opened.
 - **Delete a family:** a Function recursively deletes the family and everything under it, and deletes the Auth users who belong only to it.
 - **Export:** a Function returns a JSON archive of the family's stored data to a parent. A child can ask a parent for their own data.
 - Backups and logs held by Google follow Google's retention for your project.

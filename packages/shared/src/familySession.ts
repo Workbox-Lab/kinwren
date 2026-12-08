@@ -1,33 +1,35 @@
 import { useSyncExternalStore } from 'react';
+import { createFamilyStore, type FamilyStore } from './familyStore';
 import { redeemPairingCode } from './firebase';
+import type { FamilyStorage } from './membership';
 import type { RedeemPairingCodeRequest } from './schema';
 
-/**
- * The family this child phone belongs to, for the running session.
- * shortcut: in memory only. Persisting it across restarts needs a storage dependency and comes
- * with the pairing screens. Until then the membership guard covers only the running session.
- */
-let current: string | null = null;
-const listeners = new Set<() => void>();
+let store: FamilyStore | undefined;
+const waiting = new Set<() => void>();
 
-export function setFamilySession(familyId: string | null) {
-  current = familyId;
-  listeners.forEach((l) => l());
+/** Call once at app start with the app's storage. Loads the saved family id. */
+export async function initFamilySession(storage: FamilyStorage) {
+  store = createFamilyStore(storage);
+  store.subscribe(() => waiting.forEach((l) => l()));
+  await store.init();
 }
+
+export const setFamilySession = (familyId: string | null) =>
+  store?.set(familyId) ?? Promise.resolve();
 
 export function useFamilySession(): string | null {
   return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => void listeners.delete(l);
+    (listener) => {
+      waiting.add(listener);
+      return () => void waiting.delete(listener);
     },
-    () => current,
+    () => store?.get() ?? null,
   );
 }
 
-/** Child app: redeem the code typed on this phone and remember the family for this session. */
+/** Child app: redeem the code typed on this phone and remember the family. */
 export async function pairChild(request: RedeemPairingCodeRequest) {
   const result = await redeemPairingCode(request);
-  setFamilySession(result.familyId);
+  await setFamilySession(result.familyId);
   return result;
 }

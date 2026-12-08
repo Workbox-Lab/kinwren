@@ -14,6 +14,7 @@ import {
   connectFirestoreEmulator,
   deleteDoc,
   doc,
+  getDocFromServer,
   onSnapshot,
   setDoc,
 } from '@react-native-firebase/firestore';
@@ -34,7 +35,7 @@ import {
 } from '@react-native-firebase/app-check';
 import { EMULATOR_PORTS, type RuntimeConfig } from './config';
 import type { DeviceTokenDeps } from './deviceTokens';
-import type { MembershipWatchDeps } from './membership';
+import { isMemberWatchDenied, type MemberRead, type MembershipWatchDeps } from './membership';
 import {
   CALLABLES,
   paths,
@@ -116,9 +117,19 @@ export function memberWatch(familyId: string, uid: string): MembershipWatchDeps[
   return (onChange, onError) =>
     onSnapshot(
       doc(firestore(), paths.member(familyId, uid)),
-      (snapshot) => onChange(snapshot.exists()),
+      (snapshot) => onChange(snapshot.exists(), snapshot.metadata.fromCache),
       onError,
     );
+}
+
+/** One read of this user's member document from the server, for confirming a removal. */
+export async function readMemberFromServer(familyId: string, uid: string): Promise<MemberRead> {
+  try {
+    const snapshot = await getDocFromServer(doc(firestore(), paths.member(familyId, uid)));
+    return snapshot.exists() ? 'exists' : 'missing';
+  } catch (error) {
+    return isMemberWatchDenied(error) ? 'denied' : 'error';
+  }
 }
 
 export const signOutUser = () => signOut(auth());

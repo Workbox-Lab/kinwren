@@ -9,3 +9,4 @@ export * from './membership';
 export * from './useMembershipGuard';
 export * from './useDeviceTokenSync';
 export * from './familySession';
+export * from './familyStore';

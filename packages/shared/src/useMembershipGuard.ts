@@ -1,26 +1,33 @@
+import { onAuthStateChanged } from '@react-native-firebase/auth';
 import { useEffect, useState } from 'react';
-import { auth, deviceTokenDeps, memberWatch, signOutUser } from './firebase';
 import { removeDeviceToken } from './deviceTokens';
+import { auth, deviceTokenDeps, memberWatch, readMemberFromServer, signOutUser } from './firebase';
 import { onceMembershipLost, watchMembership } from './membership';
 
 /**
- * Child app. While `familyId` is set, watches this phone's member document. When it disappears or
- * reads are refused, stops monitoring tasks, clears local family state, removes the notification
- * token, signs out, and returns a plain message to show.
- *
- * Not built yet: remembering `familyId` across app restarts (needs a storage dependency, to be
- * added with the pairing screens). Until then the guard only covers the running session.
+ * Child app. While a saved `familyId` exists and a user is signed in, watches this phone's member
+ * document, including right after an app start (the id is loaded from storage by
+ * initFamilySession). When the server says the document is gone, or refuses access and a server
+ * read confirms it, stops monitoring tasks, clears local family state (including the saved id),
+ * removes the notification token, signs out, and returns a plain message to show.
  */
 export function useMembershipGuard(familyId: string | null): string | null {
   const [message, setMessage] = useState<string | null>(null);
+  // Firebase Auth restores the user a moment after start, so wait for it instead of reading once.
+  const [uid, setUid] = useState<string | null>(null);
+  useEffect(() => onAuthStateChanged(auth(), (user) => setUid(user?.uid ?? null)), []);
+
   useEffect(() => {
-    const uid = auth().currentUser?.uid;
     if (!familyId || !uid) return;
     const lost = onceMembershipLost(
       { removeDeviceToken: () => removeDeviceToken(deviceTokenDeps(uid)), signOut: signOutUser },
       setMessage,
     );
-    return watchMembership({ watchMember: memberWatch(familyId, uid), onLost: lost });
-  }, [familyId]);
+    return watchMembership({
+      watchMember: memberWatch(familyId, uid),
+      readMember: () => readMemberFromServer(familyId, uid),
+      onLost: lost,
+    });
+  }, [familyId, uid]);
   return message;
 }
