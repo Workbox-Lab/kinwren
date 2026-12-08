@@ -276,6 +276,68 @@ describe('redeemPairingCode', () => {
   });
 });
 
+describe('rate limits hold under a parallel burst (review F-2)', () => {
+  const outcome = (r: PromiseSettledResult<unknown>) =>
+    r.status === 'fulfilled' ? 'ok' : ((r.reason as { code?: string }).code ?? 'error');
+  const tally = (results: PromiseSettledResult<unknown>[]) => {
+    const t: Record<string, number> = {};
+    for (const r of results) t[outcome(r)] = (t[outcome(r)] ?? 0) + 1;
+    return t;
+  };
+
+  it('40 simultaneous wrong codes from one uid: only 5 are evaluated, the rest are blocked', async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 40 }, () =>
+        redeemPairingCode(db, kid('k1'), { code: 'AAAAAAAAAA', displayName: 'A' }, T0),
+      ),
+    );
+    expect(tally(results)).toEqual({
+      'not-found': RATE_LIMITS.redeemFailuresPerUid,
+      'resource-exhausted': 40 - RATE_LIMITS.redeemFailuresPerUid,
+    });
+    expect((await db.doc('rateLimits/redeem_uid_k1').get()).get('count')).toBe(
+      RATE_LIMITS.redeemFailuresPerUid,
+    );
+  }, 60000);
+
+  it('30 simultaneous createPairingCode from one parent: exactly the hourly limit succeed', async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 30 }, () =>
+        createPairingCode(db, 'mum', { familyId: 'f1', role: 'child' }, T0),
+      ),
+    );
+    expect(tally(results)).toEqual({
+      ok: RATE_LIMITS.createPerUidPerHour,
+      'resource-exhausted': 30 - RATE_LIMITS.createPerUidPerHour,
+    });
+    expect((await db.collection('pairingCodes').get()).size).toBe(RATE_LIMITS.createPerUidPerHour);
+  }, 60000);
+
+  it('a successful redemption does not use up the failure allowance', async () => {
+    for (let i = 0; i < 8; i++) {
+      const code = await newCode('child', 'f1', T0 + i);
+      await redeemPairingCode(db, kid(`ok${i}`), { code, displayName: 'A' }, T0 + i);
+    }
+    // One uid redeeming repeatedly succeeds without being blocked.
+    const doc = await db.doc('rateLimits/redeem_family_f1').get();
+    expect(doc.get('count') ?? 0).toBe(0);
+  });
+
+  it('a burst of 20 against a used code from different uids stops at the family limit', async () => {
+    const used = await newCode();
+    await redeemPairingCode(db, kid('first'), { code: used, displayName: 'F' }, T0 + 1);
+    const results = await Promise.allSettled(
+      Array.from({ length: 30 }, (_, i) =>
+        redeemPairingCode(db, kid(`b${i}`), { code: used, displayName: 'X' }, T0 + 2),
+      ),
+    );
+    expect(tally(results)).toEqual({
+      'not-found': RATE_LIMITS.redeemFailuresPerFamily,
+      'resource-exhausted': 30 - RATE_LIMITS.redeemFailuresPerFamily,
+    });
+  }, 60000);
+});
+
 async function seedChild(uid: string, familyId = 'f1') {
   await db
     .doc(`families/${familyId}/members/${uid}`)

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   MEMBERSHIP_LOST_MESSAGE,
   handleMembershipLost,
-  isMembershipLostError,
+  isMemberWatchDenied,
+  verifyMembership,
+  type MemberRead,
   onceMembershipLost,
   registerLocalStateCleaner,
   registerMonitoringTask,
@@ -63,35 +65,95 @@ describe('membership lost handler', () => {
 });
 
 describe('detecting a lost membership', () => {
-  it('treats permission-denied as lost and other errors as not', () => {
-    expect(isMembershipLostError({ code: 'permission-denied' })).toBe(true);
-    expect(isMembershipLostError({ code: 'firestore/permission-denied' })).toBe(true);
-    expect(isMembershipLostError({ code: 'unavailable' })).toBe(false);
-    expect(isMembershipLostError(null)).toBe(false);
-    expect(isMembershipLostError('x')).toBe(false);
+  it('treats only a refusal as a refusal', () => {
+    expect(isMemberWatchDenied({ code: 'permission-denied' })).toBe(true);
+    expect(isMemberWatchDenied({ code: 'firestore/permission-denied' })).toBe(true);
+    expect(isMemberWatchDenied({ code: 'unavailable' })).toBe(false);
+    expect(isMemberWatchDenied(null)).toBe(false);
+    expect(isMemberWatchDenied('x')).toBe(false);
   });
 
-  it('watchMembership fires when the member document disappears or reads are refused', () => {
-    let change!: (exists: boolean) => void;
+  function watcher(read: MemberRead | Error = 'exists') {
+    let change!: (exists: boolean, fromCache: boolean) => void;
     let fail!: (e: unknown) => void;
     const onLost = vi.fn(async () => {});
-    const unsub = vi.fn();
-    const stop = watchMembership({
+    const readMember = vi.fn(async () => {
+      if (read instanceof Error) throw read;
+      return read;
+    });
+    watchMembership({
       watchMember: (c, e) => {
         change = c;
         fail = e;
-        return unsub;
+        return () => {};
       },
+      readMember,
       onLost,
     });
-    change(true);
-    fail({ code: 'unavailable' });
-    expect(onLost).not.toHaveBeenCalled();
-    change(false);
-    expect(onLost).toHaveBeenCalledTimes(1);
-    fail({ code: 'permission-denied' });
-    expect(onLost).toHaveBeenCalledTimes(2);
-    stop();
-    expect(stop).toBeDefined();
+    return {
+      change: (e: boolean, c: boolean) => change(e, c),
+      fail: (e: unknown) => fail(e),
+      onLost,
+      readMember,
+    };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it('ignores a missing snapshot that came only from the local cache (review F-6)', async () => {
+    const w = watcher();
+    w.change(false, true);
+    await settle();
+    expect(w.onLost).not.toHaveBeenCalled();
+  });
+
+  it('runs the handler when the server says the member document is gone', async () => {
+    const w = watcher();
+    w.change(true, false);
+    expect(w.onLost).not.toHaveBeenCalled();
+    w.change(false, false);
+    expect(w.onLost).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused listener signs out only after a server read confirms the removal', async () => {
+    for (const confirmed of ['missing', 'denied'] as const) {
+      const w = watcher(confirmed);
+      w.fail({ code: 'permission-denied' });
+      await settle();
+      expect(w.onLost).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('an unrelated permission-denied does not sign the child out (review F-6)', async () => {
+    for (const read of ['exists', 'error', new Error('offline')] as const) {
+      const w = watcher(read);
+      w.fail({ code: 'permission-denied' });
+      await settle();
+      expect(w.onLost, String(read)).not.toHaveBeenCalled();
+    }
+    const w = watcher('missing');
+    w.fail({ code: 'unavailable' }); // not a refusal: no server read, no sign-out
+    w.fail({ code: 'unauthenticated' });
+    await settle();
+    expect(w.readMember).not.toHaveBeenCalled();
+    expect(w.onLost).not.toHaveBeenCalled();
+  });
+
+  it('verifyMembership (for a background task) acts only on a confirmed removal', async () => {
+    const run = async (read: MemberRead | 'throws') => {
+      const onLost = vi.fn(async () => {});
+      const lost = await verifyMembership({
+        readMember: async () => {
+          if (read === 'throws') throw new Error('x');
+          return read;
+        },
+        onLost,
+      });
+      return { lost, calls: onLost.mock.calls.length };
+    };
+    expect(await run('missing')).toEqual({ lost: true, calls: 1 });
+    expect(await run('denied')).toEqual({ lost: true, calls: 1 });
+    expect(await run('exists')).toEqual({ lost: false, calls: 0 });
+    expect(await run('error')).toEqual({ lost: false, calls: 0 });
+    expect(await run('throws')).toEqual({ lost: false, calls: 0 });
   });
 });

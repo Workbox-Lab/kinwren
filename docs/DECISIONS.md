@@ -67,7 +67,7 @@ Upgrade to (a) when the copy grows past constants (for example shared validation
 - The code is 10 characters from a 31-character alphabet (no `I L O 0 1`), about 50 bits, shown as `XXXXX-XXXXX`. It is valid for **15 minutes**. Only its SHA-256 hash is stored, in `pairingCodes/{hash}`, which no client can read or write.
 - `redeemPairingCode({code, displayName})` runs in one transaction that marks the code used and creates `families/{id}/members/{uid}`. The role is read from the code record. The request has no role field and any extra field is ignored.
 - A parent code can only be redeemed by an email (non-anonymous) account, and a child code only by an anonymous account, so a child phone cannot become a parent. This relies on the sign-in rule in #7 (parents email, children anonymous).
-- Failed redeem attempts are counted in `rateLimits`: 5 per uid and 15 per family in 15 minutes. A code creator is limited to 10 codes an hour. The counters are best effort: if a counter write fails, the caller still gets the real error.
+- Failed redeem attempts are counted in `rateLimits`: 5 per uid and 15 per family in 15 minutes. A code creator is limited to 10 codes an hour. Since the review fix (#19) the limit check and the count are **one transaction** (`consume` in `functions/src/limits.ts`): an attempt is reserved first and given back on success, so a parallel burst cannot all pass the check. Under a burst of 40 simultaneous wrong codes from one uid exactly 5 are evaluated. The refund after a success is best effort: if it fails, the counter is one too high until the window ends.
 - Codes and counters carry an `expireAt` field. `firebase/firestore.indexes.json` declares a Firestore TTL policy on it, so used and expired codes are deleted by Firestore, normally within about a day after `expireAt` (TTL deletion is not immediate). A code stops working at its 15-minute expiry whether or not it has been deleted. The TTL policy is not exercised by the emulator.
 - Limits: the per-uid counter does not stop an attacker who can create many anonymous accounts. App Check is the control for that, and it is not proven by the local tests. Unknown codes are only counted against the uid, because no family is known.
 
@@ -82,7 +82,7 @@ Cleanup is repeatable. If it stops half way, calling again finishes it and repor
 
 Known limits: a removed parent's device records are deleted for **all** their families, not only this one (records are per user, not per family); their app writes the record again at next sign-in. The Auth account is not deleted and refresh tokens are not revoked, so the removed person can still sign in but sees nothing. `location` and `alerts` are reserved paths: no feature writes them yet, and the cleanup is tested with seeded documents.
 
-On the child phone, `packages/shared/src/membership.ts` watches the member document. When it disappears, or a read returns permission-denied, it stops registered monitoring tasks, clears registered local state, removes this phone's notification token and signs out, then shows a plain message. Remembering the family across app restarts is not built yet (no storage dependency); until then the guard covers the running session.
+On the child phone, `packages/shared/src/membership.ts` watches the member document. When the server reports it gone, or the watch is refused and a server read confirms it (see #20), it stops registered monitoring tasks, clears registered local state (including the saved family id), removes this phone's notification token and signs out, then shows a plain message. The family id is saved across restarts (#19), so the watch starts at app start.
 
 ## 16. Rules bound what a child device can write
 
@@ -99,3 +99,17 @@ On the child phone, `packages/shared/src/membership.ts` watches the member docum
 ## 18. Notification token records
 
 One record per phone at `users/{uid}/devices/{deviceId}`. The id is the part of the FCM token before the colon, which normally survives a refresh, so a refresh overwrites the record. This is an undocumented token format and is marked as a shortcut in `deviceTokens.ts`; check it on a real device. On sign-out the app deletes its own record, then invalidates the token. Other phones of the same user keep their records. Sending is not built.
+
+## 19. Review fixes after PR #2: persisted family id and atomic rate limits
+
+**Persistence.** The child saves its family id with `expo-secure-store` (`apps/child/src/familyStorage.ts`). Options considered: AsyncStorage (a community package outside the Expo SDK set, so a version to track), `expo-file-system` (more API than a single string needs), keeping the id on the server and reading it back after sign-in (needs a new callable, and breaks when the member document is already gone). `expo-secure-store` is the smallest official Expo module: no config plugin, no Android permission, and its values are not restored from cloud backup onto another phone. The id is not a secret, so the keystore is not the reason; the small surface is. `createFamilyStore` (pure, tested) holds it, and the lost-membership handler registers a cleaner that deletes it. At app start the child app loads the id, then `useMembershipGuard` starts the watch once Firebase Auth has restored the user. One id means one family: a phone paired to two families only guards the last one. Not run on a device.
+
+**Later location task.** The location task is not a React component, so it calls `verifyMembership` (membership.ts) when its own write is refused. That function reads the member document from the server and signs out only when the document is missing or that read is denied. It never trusts the task's own error.
+
+**Atomic rate limits.** `consume` checks and counts in one transaction (up to 30 attempts under contention). Redemption reserves a uid attempt before anything else and refunds it on success. A redemption blocked by the family limit is also refunded to the uid. Tests run 40 parallel wrong codes and 30 parallel code creations against the emulator.
+
+## 20. When the child treats itself as removed
+
+Only the watch on this phone's own member document can start removal handling, in two cases: the server (not the local cache) reports the document missing, or the watch is refused with permission-denied **and** a server read of the document is also missing or denied. A cache-only "missing" snapshot (first start, offline) is ignored. A permission-denied from anywhere else (a location write, a callable, App Check) never signs the child out on its own. Limit: a read denied for a reason other than removal (for example an App Check failure on that read) is still treated as removal. A phone that is wrongly signed out can pair again with a new code.
+
+Listener revocation on production Firestore was not tested. The local tests prove that new reads and writes are denied after the member document is deleted (rules tests) and, in the earlier review, that an emulator listener received permission-denied at the next change. How quickly an already-open production listener is cut off is unproven.

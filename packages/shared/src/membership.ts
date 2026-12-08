@@ -27,8 +27,12 @@ export function registerLocalStateCleaner(name: string, clear: Task): () => void
   return () => void localStateCleaners.delete(name);
 }
 
-/** True when Firestore refused a read or write because the member document no longer exists. */
-export function isMembershipLostError(error: unknown): boolean {
+/**
+ * True when an error from the watch on this phone's own member document is a refusal. Only the
+ * member-document watch calls this. A permission-denied from anything else (a location write, a
+ * function call, App Check) must not use it: it proves nothing about membership.
+ */
+export function isMemberWatchDenied(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code;
   return code === 'permission-denied' || code === 'firestore/permission-denied';
 }
@@ -81,23 +85,60 @@ export function onceMembershipLost(
   };
 }
 
-export interface MembershipWatchDeps {
-  /** Calls `onChange(exists)` for the member document, and `onError` when a read is refused. */
-  watchMember: (
-    onChange: (exists: boolean) => void,
-    onError: (error: unknown) => void,
-  ) => () => void;
+/** What a read of this phone's member document straight from the server found. */
+export type MemberRead = 'exists' | 'missing' | 'denied' | 'error';
+
+export interface MembershipCheckDeps {
+  /** Reads the member document from the server, never from the local cache. */
+  readMember: () => Promise<MemberRead>;
   onLost: () => Promise<void>;
 }
 
-/** Watches this phone's own member document. A missing document or permission-denied means lost. */
+/**
+ * Asks the server whether this phone is still a member and runs the lost handler only when the
+ * member document is gone or the read of it is denied. Anything else (offline, server error, still
+ * a member) does nothing. A background task that sees permission-denied on its own writes calls this
+ * instead of signing out, because a denied write can have other causes. Returns true when lost.
+ */
+export async function verifyMembership(deps: MembershipCheckDeps): Promise<boolean> {
+  const result = await deps.readMember().catch((): MemberRead => 'error');
+  if (result === 'missing' || result === 'denied') {
+    await deps.onLost();
+    return true;
+  }
+  return false;
+}
+
+export interface MembershipWatchDeps extends MembershipCheckDeps {
+  /**
+   * Calls `onChange(exists, fromCache)` for the member document and `onError` when the listener
+   * is refused.
+   */
+  watchMember: (
+    onChange: (exists: boolean, fromCache: boolean) => void,
+    onError: (error: unknown) => void,
+  ) => () => void;
+}
+
+/**
+ * Watches this phone's own member document. Lost means: the server says the document is gone, or
+ * the listener was refused and a server read confirms it. A "missing" snapshot that came only from
+ * the local cache (first start, offline) proves nothing and is ignored.
+ */
 export function watchMembership(deps: MembershipWatchDeps): () => void {
   return deps.watchMember(
-    (exists) => {
-      if (!exists) void deps.onLost();
+    (exists, fromCache) => {
+      if (!exists && !fromCache) void deps.onLost();
     },
     (error) => {
-      if (isMembershipLostError(error)) void deps.onLost();
+      if (isMemberWatchDenied(error)) void verifyMembership(deps);
     },
   );
+}
+
+/** Where the child phone keeps its family id between app starts. */
+export interface FamilyStorage {
+  get: () => Promise<string | null>;
+  set: (familyId: string) => Promise<void>;
+  remove: () => Promise<void>;
 }

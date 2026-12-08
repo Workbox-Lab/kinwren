@@ -27,17 +27,19 @@ Nothing marked `planned` collects anything today.
 
 ## Stored records (Firestore)
 
-| Path                                                      | Contents                                                                                                                             | Read by             | Written by                                 |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------- | ------------------------------------------ |
-| `families/{familyId}`                                     | Family name, creator, created time                                                                                                   | Family members      | Cloud Functions only                       |
-| `families/{familyId}/members/{uid}`                       | Role (`parent` or `child`), name, joined time. The role comes from the pairing code                                                  | Family members      | Cloud Functions only                       |
-| `families/{familyId}/members/{childUid}/monitoring/state` | What is switched on for this child: known capability ids set to `off`, `on` or `not_available`                                       | That child, parents | That child's device (bounded by the rules) |
-| `families/{familyId}/members/{childUid}/activity/{id}`    | Event kind, time (within 24 h of server time) and a small `data` map (`code`, `reason`, `count`, `detail`). No feature writes it yet | Parents only        | That child's device, no edits              |
-| `users/{uid}/devices/{deviceId}`                          | Notification token, updated time, one record per phone                                                                               | The owner only      | The owner only                             |
-| `pairingCodes/{hash}`                                     | SHA-256 hash of a pairing code (never the code), family, role, creator, expiry, used by                                              | Nobody (functions)  | Cloud Functions only                       |
-| `rateLimits/{key}`                                        | Counter and window start for failed pairing attempts and code creation, keyed by uid or family                                       | Nobody (functions)  | Cloud Functions only                       |
+| Path                                                      | Contents                                                                                                                                | Read by             | Written by                                 |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------- | ------------------------------------------ |
+| `families/{familyId}`                                     | Family name, creator, created time                                                                                                      | Family members      | Cloud Functions only                       |
+| `families/{familyId}/members/{uid}`                       | Role (`parent` or `child`), name, joined time. The role comes from the pairing code                                                     | Family members      | Cloud Functions only                       |
+| `families/{familyId}/members/{childUid}/monitoring/state` | What is switched on for this child: known capability ids set to `off`, `on` or `not_available`                                          | That child, parents | That child's device (bounded by the rules) |
+| `families/{familyId}/members/{childUid}/activity/{id}`    | Event kind, time (within 24 h of server time) and a small `data` map (`code`, `reason`, `count`, `detail`). No feature writes it yet    | Parents only        | That child's device, no edits              |
+| `users/{uid}/devices/{deviceId}`                          | Notification token, updated time, one record per phone                                                                                  | The owner only      | The owner only                             |
+| `pairingCodes/{hash}`                                     | SHA-256 hash of a pairing code (never the code), family, role, creator, expiry, used by                                                 | Nobody (functions)  | Cloud Functions only                       |
+| `rateLimits/{key}`                                        | Counter and window start for failed pairing attempts and code creation, keyed by uid or family (checked and counted in one transaction) | Nobody (functions)  | Cloud Functions only                       |
 
 Reserved for the next round and **not written by anything yet**: `families/{familyId}/members/{childUid}/location/latest` and `families/{familyId}/alerts/{id}` (with a `childUid` field). Member removal already deletes both, and a test seeds them to prove it.
+
+On the child phone (not in Firestore): `kinwren.familyId`, the id of the family the phone belongs to, in `expo-secure-store`. It is deleted by the removal handler. It is read only by the app on that phone.
 
 Everything else is denied by default.
 

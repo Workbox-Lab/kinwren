@@ -1,5 +1,6 @@
 import {
   EmptyState,
+  initFamilySession,
   initFirebase,
   runtimeConfigFromExpo,
   useDeviceTokenSync,
@@ -9,11 +10,18 @@ import {
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { familyStorage } from '../src/familyStorage';
 
 export default function RootLayout() {
   useEffect(() => {
     initFirebase(runtimeConfigFromExpo(), process.env.EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN).catch(
       (error) => console.warn('Firebase init failed:', error),
+    );
+  }, []);
+  // Load the saved family id so the removal watch starts right away after an app restart.
+  useEffect(() => {
+    initFamilySession(familyStorage).catch((error) =>
+      console.warn('Family id load failed:', error),
     );
   }, []);
   useDeviceTokenSync();
