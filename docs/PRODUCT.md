@@ -14,20 +14,20 @@ Record of the owner request: the original brief wanted detailed history hidden f
 
 ## Feature matrix (Android)
 
-| Area     | Feature                                | Round 1 (this version) | Notes                                                                             |
-| -------- | -------------------------------------- | ---------------------- | --------------------------------------------------------------------------------- |
-| Platform | Android parent and child apps          | Shell                  | Expo development builds. Android only.                                            |
-| Account  | Family, roles, membership              | Data model and rules   | `createFamily` Cloud Function exists. Pairing and sign-in screens are not built.  |
-| Child    | Transparency card and permission state | Built                  | Lists every item in the data inventory with its current state.                    |
-| Child    | SOS button                             | Not built              | Shell screen explains this. Round 2.                                              |
-| Child    | "I'm OK", "Pick me up" check-ins       | Not built              | Round 2.                                                                          |
-| Child    | Screen time left                       | Not built              | Round 3.                                                                          |
-| Child    | Family chat                            | Not built              | Round 2 or 3.                                                                     |
-| Parent   | Map (live location)                    | Not built              | Round 2. Needs foreground and background location, Play declaration.              |
-| Parent   | Alerts, places, geofences              | Not built              | Round 2. Android limits geofences and delays delivery, so timing is not promised. |
-| Parent   | Controls (screen time, app limits)     | Not built              | Round 3. Needs Usage Access. Enforced app blocking is not promised (see below).   |
-| Parent   | Activity (usage reports)               | Not built              | Round 3. Parent-only.                                                             |
-| Both     | Push notifications                     | Token only             | The device registers for notifications; no notification is sent in this version.  |
+| Area     | Feature                                | Status (Round 2a)   | Notes                                                                                                     |
+| -------- | -------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
+| Platform | Android parent and child apps          | Shell               | Expo development builds. Android only.                                                                    |
+| Account  | Family, roles, membership              | Functions and rules | Create family, create and redeem pairing codes, remove member. Sign-in and pairing screens are not built. |
+| Child    | Transparency card and permission state | Built               | Lists every item in the data inventory with its current state.                                            |
+| Child    | SOS button                             | Not built           | Shell screen explains this. Round 2.                                                                      |
+| Child    | "I'm OK", "Pick me up" check-ins       | Not built           | Round 2.                                                                                                  |
+| Child    | Screen time left                       | Not built           | Round 3.                                                                                                  |
+| Child    | Family chat                            | Not built           | Round 2 or 3.                                                                                             |
+| Parent   | Map (live location)                    | Not built           | Round 2. Needs foreground and background location, Play declaration.                                      |
+| Parent   | Alerts, places, geofences              | Not built           | Round 2. Android limits geofences and delays delivery, so timing is not promised.                         |
+| Parent   | Controls (screen time, app limits)     | Not built           | Round 3. Needs Usage Access. Enforced app blocking is not promised (see below).                           |
+| Parent   | Activity (usage reports)               | Not built           | Round 3. Parent-only.                                                                                     |
+| Both     | Push notifications                     | Token only          | The device registers for notifications; no notification is sent in this version.                          |
 
 ## What is not promised
 
@@ -52,8 +52,11 @@ Access is controlled by a **membership document** at `families/{familyId}/member
 
 - **Parents** sign in with email and password (Firebase Authentication). `createFamily` makes the signed-in user the first parent. This is implemented in the function; the sign-in screens are a later round.
 - **Children** do not need an email address. The child app signs in anonymously. A parent creates a pairing code in the parent app. The code is typed on the **child's phone**. A callable Function (App Check enforced) checks the code and creates the child's membership document.
-- Pairing codes must be single-use, expire quickly, be rate-limited and be stored where clients cannot list them. **Not built in this round.**
-- Removing a child or parent: delete the membership document (access ends immediately), and revoke the user's refresh tokens through the Admin SDK.
+- **Pairing codes** (built as Cloud Functions, no screens yet): a parent in the family creates a code for a `child` or a second `parent`. The code is shown once, works once, and expires after 15 minutes. Only its hash is stored. Failed attempts are rate-limited per phone and per family. The role comes from the code, so a child's phone cannot join as a parent. Parents have to be signed in with email and children anonymously for this check to work.
+- **Removing a member** (built as a Cloud Function, no screen yet): a parent removes a child or another parent. The last parent cannot be removed. Access ends at once because rules read the membership document; the member's data is then deleted (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). The sign-in account itself is not deleted and sessions are not revoked.
+- **On the child phone**, when the family membership disappears, the app stops its monitoring tasks, clears local family data, removes its notification token, signs out, and shows a plain message. This needs the phone to be online and the app running or opened; it is not instant. Remembering the family across restarts is not built yet.
+- **Notification tokens** are stored per phone and refreshed when Google rotates them. Nothing is sent to them in this version.
+- **Parents can leave no family empty.** Parent-removal works only while another parent remains.
 
 ## Child notice and permission state
 
@@ -67,17 +70,18 @@ The card is generated from the same registry as the inventory, so adding collect
 
 ## Threat model
 
-| Threat                                      | Mitigation in Round 1                                                                                                 | Not covered                              |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| Kinwren used to stalk an adult or a partner | Child notice cannot be turned off; pairing needs the monitored phone; docs state intended use.                        | A determined fork can remove the notice. |
-| A stranger reads a family's data            | Default-deny rules, membership checks, cross-family and unscoped-query tests.                                         | Misconfigured production project.        |
-| A child escalates to parent                 | Roles are written only by Cloud Functions. Tested.                                                                    | —                                        |
-| A removed member keeps access               | Membership documents are read on every request. Tested.                                                               | Cached data already on a device.         |
-| Guessable pairing code                      | Design rule: single-use, expiring, rate-limited, server-side.                                                         | Not built yet.                           |
-| A modified app calls the backend            | App Check (Play Integrity) is wired and enforced on callables.                                                        | Not proven by emulator tests.            |
-| Leaked credentials                          | `google-services.json`, service accounts, `.env` and `.firebaserc` are git-ignored; the local check fails if tracked. | A developer pasting secrets elsewhere.   |
-| Abuse of SOS or notifications               | Not built. Rate limits are required when it is.                                                                       | —                                        |
-| Compromised Firebase or Google account      | Out of scope. Deployers should use 2-step verification on the owning Google account.                                  | Everything in the project.               |
+| Threat                                      | Mitigation in Round 1                                                                                                                                        | Not covered                                                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| Kinwren used to stalk an adult or a partner | Child notice cannot be turned off; pairing needs the monitored phone; docs state intended use.                                                               | A determined fork can remove the notice.                                                                   |
+| A stranger reads a family's data            | Default-deny rules, membership checks, cross-family and unscoped-query tests.                                                                                | Misconfigured production project.                                                                          |
+| A child escalates to parent                 | Roles are written only by Cloud Functions, and the role comes from the pairing code record, never the request. A parent code needs an email account. Tested. | —                                                                                                          |
+| A removed member keeps access               | Membership documents are read on every request, and removal deletes the document first. Tested.                                                              | Cached data already on a device. A removed phone that is offline keeps running until it connects.          |
+| A child device floods or fakes its own data | Rules bound event size and keys, require times near server time, and allow only known capability keys and values.                                            | Many small valid writes. State is self-reported by the child phone.                                        |
+| Guessable pairing code                      | About 50 bits, 15 minutes, single use, hashed at rest, 5 failed attempts per phone and 15 per family per 15 minutes.                                         | Someone creating many anonymous accounts is limited only by App Check, which the local tests do not prove. |
+| A modified app calls the backend            | App Check (Play Integrity) is wired and enforced on callables.                                                                                               | Not proven by emulator tests.                                                                              |
+| Leaked credentials                          | `google-services.json`, service accounts, `.env` and `.firebaserc` are git-ignored; the local check fails if tracked.                                        | A developer pasting secrets elsewhere.                                                                     |
+| Abuse of SOS or notifications               | Not built. Rate limits are required when it is.                                                                                                              | —                                                                                                          |
+| Compromised Firebase or Google account      | Out of scope. Deployers should use 2-step verification on the owning Google account.                                                                         | Everything in the project.                                                                                 |
 
 ## Store-policy risks
 
@@ -94,6 +98,6 @@ No one has submitted Kinwren to Play review. Approval is unknown.
 
 ## Rounds
 
-1. **Foundation (this version).** Shells, Firebase wiring, rules and tests, data model, docs, local checks.
-2. **Safety core.** Sign-in and pairing, location, places, SOS (best-effort), check-ins, chat.
+1. **Foundation.** Shells, Firebase wiring, rules and tests, data model, docs, local checks.
+2. **Safety core.** Split into pull requests: **2a membership core** (pairing codes, member removal, rules hardening, per-app permissions; this version, no screens), then location and places, then SOS and check-ins. Sign-in and pairing screens are needed before any of it can be used by a person.
 3. **Screen time.** Usage reports and parent-set limits, subject to Play policy.

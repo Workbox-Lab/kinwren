@@ -1,4 +1,4 @@
-import { runtimeConfigFromExpo, initFirebase } from '@kinwren/shared';
+import { initFirebase, runtimeConfigFromExpo, useDeviceTokenSync } from '@kinwren/shared';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -9,6 +9,7 @@ export default function RootLayout() {
       (error) => console.warn('Firebase init failed:', error),
     );
   }, []);
+  useDeviceTokenSync();
   return (
     <>
       <StatusBar style="dark" />

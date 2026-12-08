@@ -42,7 +42,9 @@ try {
       fail(`${name}: platforms must be ["android"]`);
     if (exp.ios) fail(`${name}: ios config must not exist`);
     if (exp.android?.package !== id) fail(`${name}: android.package must be ${id}`);
-    for (const p of checkPermissions(exp.android?.permissions ?? [])) fail(`${name}: ${p}`);
+    const declared = exp.android?.permissions ?? [];
+    console.log(`${name} config permissions: ${declared.join(', ') || '(none)'}`);
+    for (const p of checkPermissions(declared, name)) fail(`${name}: ${p}`);
 
     if (prebuild) {
       writeFileSync(
@@ -67,9 +69,11 @@ try {
       });
       const manifest = join(dir, 'android/app/src/main/AndroidManifest.xml');
       if (!existsSync(manifest)) fail(`${name}: prebuild produced no AndroidManifest.xml`);
-      else
-        for (const p of checkPermissions(parseManifestPermissions(readFileSync(manifest, 'utf8'))))
-          fail(`${name} manifest: ${p}`);
+      else {
+        const requested = parseManifestPermissions(readFileSync(manifest, 'utf8'));
+        console.log(`${name} manifest permissions: ${requested.join(', ') || '(none)'}`);
+        for (const p of checkPermissions(requested, name)) fail(`${name} manifest: ${p}`);
+      }
       rmSync(join(dir, 'android'), { recursive: true, force: true }); // generated and git-ignored
     }
     console.log(`ok  ${name} (${id})${prebuild ? ' + prebuild manifest' : ''}`);

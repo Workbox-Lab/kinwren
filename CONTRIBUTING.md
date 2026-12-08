@@ -27,7 +27,7 @@ npm run check          # format, lint, typecheck, unit tests, Android validation
 | -------------------------- | -------------------------------------------------------------------------- |
 | `npm run check`            | The full local check. Run it before every push.                            |
 | `npm run format`           | Rewrite files with Prettier.                                               |
-| `npm run test:rules`       | Firestore rules tests in the emulator.                                     |
+| `npm run test:rules`       | Firestore rules and function-logic tests in the emulator.                  |
 | `npm run validate:android` | Static Android config and permission checks.                               |
 | `npm run prebuild:check`   | Also runs `expo prebuild` with a throwaway config and checks the manifest. |
 | `npm run setup:check`      | Checks your own Firebase configuration. Not part of `check`.               |

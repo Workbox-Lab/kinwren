@@ -54,7 +54,7 @@ npx expo run:android            # builds and installs a development build
 npx expo start --dev-client
 ```
 
-`npm run prebuild:check` generates both manifests with a throwaway `google-services.json` and verifies the permission allow-list. It needs no Firebase project.
+`npm run prebuild:check` generates both manifests with a throwaway `google-services.json` and verifies each app's permission allow-list and prints the manifest permission lists. It needs no Firebase project.
 
 For App Check on a development build, run the app once, copy the debug token it logs, register it in the Firebase console, and put it in `.env` as `EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN`.
 
@@ -71,4 +71,4 @@ npx firebase deploy --only functions      # needs the Blaze plan
 npm run check
 ```
 
-Runs formatting, lint, TypeScript, unit tests, the Android permission policy tests, Android config validation and the Firestore rules tests in the emulator. If you have no JDK 21, `KINWREN_SKIP_RULES=1 npm run check` skips the rules tests and says so. That is a partial check and must not be reported as a full one.
+Runs formatting, lint, TypeScript, unit tests, the Android permission policy tests, Android config validation and the Firestore rules and function-logic tests in the emulator. If you have no JDK 21, `KINWREN_SKIP_RULES=1 npm run check` skips the rules tests and says so. That is a partial check and must not be reported as a full one.

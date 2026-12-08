@@ -1,8 +1,6 @@
-// shortcut: these shapes mirror packages/shared/src/schema.ts because the functions package is
-// deployed on its own and cannot import the workspace package. Upgrade by bundling shared into
-// functions/lib when a second function needs the same types.
+import { MAX_NAME_LENGTH } from './contract';
 
-export const MAX_NAME_LENGTH = 60;
+// Shapes mirror packages/shared/src/schema.ts (see contract.ts and DECISIONS.md #13).
 
 export function validateName(value: unknown): string {
   if (typeof value !== 'string') throw new Error('Name must be text.');

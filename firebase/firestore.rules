@@ -5,6 +5,8 @@ rules_version = '2';
 //  - Members read their own family. Detailed activity is readable by parents only.
 //  - A child device writes only its own monitoring state, so the child always sees what is on.
 //  - Nothing here allows deleting or editing another person's data.
+//  - pairingCodes and rateLimits are used by Cloud Functions only; the catch-all deny covers them.
+//  - Child-written data is bounded: allow-listed keys, size limits and server-time checks.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -17,6 +19,40 @@ service cloud.firestore {
     function isMember(familyId) {
       return signedIn()
         && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+    // Client-written times must be close to server time: at most 24 hours old (a phone that was
+    // offline) and at most 5 minutes ahead (clock drift). Mirrored in packages/shared/src/contract.ts.
+    function nearServerTime(ms) {
+      return ms is number
+        && ms >= request.time.toMillis() - 86400000
+        && ms <= request.time.toMillis() + 300000;
+    }
+    function capState(v) {
+      return v in ['off', 'on', 'not_available'];
+    }
+    // Only the capability ids in packages/shared/src/capabilities.ts, each off, on or not_available.
+    function validCapabilities(c) {
+      return c is map
+        && c.keys().hasOnly(['account', 'pushToken', 'location', 'sos', 'checkIns', 'screenTime',
+                             'appBlocking', 'familyChat'])
+        && (!('account' in c) || capState(c.account))
+        && (!('pushToken' in c) || capState(c.pushToken))
+        && (!('location' in c) || capState(c.location))
+        && (!('sos' in c) || capState(c.sos))
+        && (!('checkIns' in c) || capState(c.checkIns))
+        && (!('screenTime' in c) || capState(c.screenTime))
+        && (!('appBlocking' in c) || capState(c.appBlocking))
+        && (!('familyChat' in c) || capState(c.familyChat));
+    }
+    // Activity detail is a small fixed shape, so one event cannot grow towards the 1 MiB limit.
+    // Later features add their own keys here together with their tests.
+    function validActivityData(d) {
+      return d is map
+        && d.keys().hasOnly(['code', 'reason', 'count', 'detail'])
+        && (!('code' in d) || (d.code is string && d.code.size() <= 40))
+        && (!('reason' in d) || (d.reason is string && d.reason.size() <= 100))
+        && (!('count' in d) || (d.count is number))
+        && (!('detail' in d) || (d.detail is string && d.detail.size() <= 200));
     }
     function isParent(familyId) {
       return isMember(familyId) && memberDoc(familyId, request.auth.uid).data.role == 'parent';
@@ -40,8 +76,8 @@ service cloud.firestore {
           allow read: if isParent(familyId) || isChildOf(familyId, uid);
           allow create, update: if isChildOf(familyId, uid)
             && request.resource.data.keys().hasOnly(['capabilities', 'updatedAt'])
-            && request.resource.data.capabilities is map
-            && request.resource.data.updatedAt is number;
+            && validCapabilities(request.resource.data.capabilities)
+            && nearServerTime(request.resource.data.updatedAt);
           allow delete: if false;
         }
 
@@ -51,9 +87,10 @@ service cloud.firestore {
           allow create: if isChildOf(familyId, uid)
             && request.resource.data.keys().hasOnly(['kind', 'at', 'data'])
             && request.resource.data.kind is string
+            && request.resource.data.kind.size() > 0
             && request.resource.data.kind.size() <= 40
-            && request.resource.data.at is number
-            && (!('data' in request.resource.data) || request.resource.data.data is map);
+            && nearServerTime(request.resource.data.at)
+            && (!('data' in request.resource.data) || validActivityData(request.resource.data.data));
           allow update, delete: if false;
         }
       }
