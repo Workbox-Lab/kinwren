@@ -4,7 +4,7 @@ labels: [enhancement]
 body:
   - type: markdown
     attributes:
-      value: Describe the job you are trying to get done. v0 stays narrow, so we may defer ideas that do not serve the headline use case yet.
+      value: Describe the job you are trying to get done. Kinwren is a visible, child-aware family safety app, so we cannot accept covert-monitoring ideas.
   - type: textarea
     id: problem
     attributes:

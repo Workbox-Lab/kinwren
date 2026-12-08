@@ -1,51 +1,52 @@
-# Contributing to {{PRODUCT_NAME}}
+# Contributing to Kinwren
 
-Thank you for helping. This project is maintained by [Workbox Lab]({{PRODUCTS_INDEX_URL}}). We want the path from "I noticed something" to a merged change to be short and clear.
+Thank you for helping. Kinwren is a family safety app, so changes get extra care about privacy and honesty. This project is maintained by [Workbox Lab](https://github.com/Workbox-Lab).
 
 ## Ground rules
 
 - Be kind. We follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 - Keep changes focused. One problem per pull request.
-- Do not invent usage numbers, star counts or testimonials in docs or marketing text.
+- Do not invent usage numbers, star counts or testimonials. Do not show fake data in screens: use an honest empty state.
+- Do not add covert monitoring. No hidden icon, no setting that hides the child notice, no remote enrolment of a phone.
+- Do not add a data class, Android permission or third-party service without updating [docs/DATA-INVENTORY.md](docs/DATA-INVENTORY.md) first. See [docs/DECISIONS.md](docs/DECISIONS.md).
+- Never commit credentials: `google-services.json`, service-account keys, `.env`, `.firebaserc`, keystores. Use your own Firebase project.
 - Do not use another company's trademark as a project, package or binary name.
 
-## Find something to do
+## Local workflow
 
-1. Search [open issues]({{REPO_URL}}/issues) before filing a new one.
-2. Look for labels `good first issue` and `help wanted`.
-3. Comment on the issue if you want to work on it, so nobody duplicates the effort.
+Setup is in [docs/SETUP.md](docs/SETUP.md). In short:
 
-## Report a bug
+```bash
+npm install
+npm run check          # format, lint, typecheck, unit tests, Android validation, rules tests
+```
 
-Use the Bug report template and include:
+`npm run check` needs JDK 21 for the Firestore emulator. Useful commands:
 
-- What you expected
-- What happened
-- Steps to reproduce
-- Version and environment
+| Command                    | What it does                                                               |
+| -------------------------- | -------------------------------------------------------------------------- |
+| `npm run check`            | The full local check. Run it before every push.                            |
+| `npm run format`           | Rewrite files with Prettier.                                               |
+| `npm run test:rules`       | Firestore rules tests in the emulator.                                     |
+| `npm run validate:android` | Static Android config and permission checks.                               |
+| `npm run prebuild:check`   | Also runs `expo prebuild` with a throwaway config and checks the manifest. |
+| `npm run setup:check`      | Checks your own Firebase configuration. Not part of `check`.               |
+| `npm run emulators`        | Starts the Firebase emulators.                                             |
 
-## Propose a feature
+### Continuous integration
 
-Use the Feature request template. Describe the job you are trying to get done, not only the implementation you have in mind. v0 stays narrow on purpose; we may defer ideas that do not serve the headline use case yet.
+There is no CI gate; `npm run check` is it. The repository still has three template GitHub Actions workflows (`ci.yml`, `pages.yml`, `release.yml`). They run on pushes to `main`, pull requests and `v*` tags. Do not edit them, do not rely on them, and do not push `v*` tags. The maintainers will decide whether to disable or remove them.
 
 ## Pull requests
 
 1. Fork the repository and create a branch from `main`.
-2. Make your change. Add or update docs when behaviour changes.
-3. Make sure the CI workflow passes.
-4. Open a pull request with the template filled in.
+2. Make your change. Update docs and the data inventory when behaviour changes.
+3. Run `npm run check` and paste what you ran in the pull request.
+4. Open a pull request with the template filled in. Never push to `main`.
 
-Maintainers will try to reply to issues and review pull requests quickly — often within a day or two of launch week, and reasonably fast after that.
+## Report a bug or propose a feature
 
-## Local development
-
-Replace this section with the real commands when the product exists. Until then:
-
-```bash
-git clone {{REPO_URL}}
-cd {{PRODUCT_SLUG}}
-# install and run — see README.md
-```
+Use the issue templates. For a security problem, follow [SECURITY.md](SECURITY.md) instead.
 
 ## Licence
 

@@ -1,0 +1,76 @@
+rules_version = '2';
+
+// Kinwren security rules. Principles:
+//  - Family, membership and role documents are written only by Cloud Functions (Admin SDK).
+//  - Members read their own family. Detailed activity is readable by parents only.
+//  - A child device writes only its own monitoring state, so the child always sees what is on.
+//  - Nothing here allows deleting or editing another person's data.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function memberDoc(familyId, uid) {
+      return get(/databases/$(database)/documents/families/$(familyId)/members/$(uid));
+    }
+    function isMember(familyId) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid));
+    }
+    function isParent(familyId) {
+      return isMember(familyId) && memberDoc(familyId, request.auth.uid).data.role == 'parent';
+    }
+    function isChildOf(familyId, childUid) {
+      return isMember(familyId)
+        && request.auth.uid == childUid
+        && memberDoc(familyId, childUid).data.role == 'child';
+    }
+
+    match /families/{familyId} {
+      allow read: if isMember(familyId);
+      allow write: if false;
+
+      match /members/{uid} {
+        allow read: if isMember(familyId);
+        allow write: if false;
+
+        // What is currently switched on for this child. Child and parents can read it.
+        match /monitoring/state {
+          allow read: if isParent(familyId) || isChildOf(familyId, uid);
+          allow create, update: if isChildOf(familyId, uid)
+            && request.resource.data.keys().hasOnly(['capabilities', 'updatedAt'])
+            && request.resource.data.capabilities is map
+            && request.resource.data.updatedAt is number;
+          allow delete: if false;
+        }
+
+        // Detailed activity: parent-only reads. Written by the child device; no edits.
+        match /activity/{eventId} {
+          allow read: if isParent(familyId);
+          allow create: if isChildOf(familyId, uid)
+            && request.resource.data.keys().hasOnly(['kind', 'at', 'data'])
+            && request.resource.data.kind is string
+            && request.resource.data.kind.size() <= 40
+            && request.resource.data.at is number
+            && (!('data' in request.resource.data) || request.resource.data.data is map);
+          allow update, delete: if false;
+        }
+      }
+    }
+
+    // Per-user device records (FCM token). Only the owner can read or write.
+    match /users/{uid}/devices/{deviceId} {
+      allow read, delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['fcmToken', 'updatedAt'])
+        && request.resource.data.fcmToken is string
+        && request.resource.data.fcmToken.size() <= 4096
+        && request.resource.data.updatedAt is number;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
