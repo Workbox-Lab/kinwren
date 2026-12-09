@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   MEMBERSHIP_LOST_MESSAGE,
   PARENT_REMOVED_MESSAGE,
+  TOKEN_REMOVAL_TIMEOUT_MS,
   handleMembershipLost,
   handleSignOut,
   isMemberWatchDenied,
@@ -157,6 +158,45 @@ describe('detecting a lost membership', () => {
     expect(await run('exists')).toEqual({ lost: false, calls: 0 });
     expect(await run('error')).toEqual({ lost: false, calls: 0 });
     expect(await run('throws')).toEqual({ lost: false, calls: 0 });
+  });
+});
+
+describe('token removal that never finishes (offline)', () => {
+  const never = () => new Promise<void>(() => {});
+
+  it('sign-out still signs out, counting the token step as failed', async () => {
+    const signOut = vi.fn(async () => {});
+    const result = await handleSignOut({
+      removeDeviceToken: never,
+      signOut,
+      tokenTimeoutMs: 20,
+    });
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(result.failedSteps).toEqual(['removeDeviceToken']);
+  });
+
+  it('removal handling still signs out too', async () => {
+    const signOut = vi.fn(async () => {});
+    const result = await handleMembershipLost({
+      removeDeviceToken: never,
+      signOut,
+      tokenTimeoutMs: 20,
+    });
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(result.failedSteps).toEqual(['removeDeviceToken']);
+  });
+
+  it('a token removal that finishes in time is not a failure', async () => {
+    const result = await handleSignOut({
+      removeDeviceToken: async () => {},
+      signOut: async () => {},
+      tokenTimeoutMs: 1000,
+    });
+    expect(result.failedSteps).toEqual([]);
+  });
+
+  it('the default limit is 5 seconds', () => {
+    expect(TOKEN_REMOVAL_TIMEOUT_MS).toBe(5000);
   });
 });
 

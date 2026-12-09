@@ -41,10 +41,31 @@ export function isMemberWatchDenied(error: unknown): boolean {
   return code === 'permission-denied' || code === 'firestore/permission-denied';
 }
 
+/** How long token removal may take before it counts as failed and sign-out goes ahead. */
+export const TOKEN_REMOVAL_TIMEOUT_MS = 5000;
+
 export interface MembershipLostDeps {
-  /** Deletes this phone's notification token record and invalidates the token. */
+  /**
+   * Deletes this phone's notification token record and invalidates the token. A Firestore delete
+   * does not finish while the phone is offline, so this step is time-limited.
+   */
   removeDeviceToken: Task;
   signOut: Task;
+  /** Override of TOKEN_REMOVAL_TIMEOUT_MS (tests). */
+  tokenTimeoutMs?: number;
+}
+
+/** Rejects when `task` has not finished after `ms`. The task itself is not cancelled. */
+function limited(task: Task, ms: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), ms);
+    Promise.resolve()
+      .then(task)
+      .then(
+        () => (clearTimeout(timer), resolve()),
+        (e) => (clearTimeout(timer), reject(e)),
+      );
+  });
 }
 
 export interface MembershipLostResult {
@@ -77,7 +98,9 @@ export async function handleMembershipLost(
   const { failedSteps, run } = stepRunner();
   for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
   for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
-  await run('removeDeviceToken', deps.removeDeviceToken);
+  await run('removeDeviceToken', () =>
+    limited(deps.removeDeviceToken, deps.tokenTimeoutMs ?? TOKEN_REMOVAL_TIMEOUT_MS),
+  );
   await run('signOut', deps.signOut);
   return { message, failedSteps };
 }
@@ -92,7 +115,9 @@ export async function handleSignOut(deps: MembershipLostDeps): Promise<{ failedS
   const { failedSteps, run } = stepRunner();
   for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
   for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
-  await run('removeDeviceToken', deps.removeDeviceToken);
+  await run('removeDeviceToken', () =>
+    limited(deps.removeDeviceToken, deps.tokenTimeoutMs ?? TOKEN_REMOVAL_TIMEOUT_MS),
+  );
   await run('signOut', deps.signOut);
   return { failedSteps };
 }

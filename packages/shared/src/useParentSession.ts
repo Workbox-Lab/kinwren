@@ -1,9 +1,10 @@
 import { onAuthStateChanged } from '@react-native-firebase/auth';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { removeDeviceToken } from './deviceTokens';
 import { auth, deviceTokenDeps, readFamilyPointers, signOutUser } from './firebase';
 import { setFamilySession, useFamilySession, useFamilySessionLoaded } from './familySession';
 import { handleSignOut } from './membership';
+import { runRecovery, signOutGate } from './signOutGate';
 import {
   parentRoute,
   pickRecoveredFamily,
@@ -28,10 +29,12 @@ export function useParentSession(): {
     null,
   );
   const [attempt, setAttempt] = useState(0);
+  const signingOut = useSyncExternalStore(signOutGate.subscribe, signOutGate.active);
 
   useEffect(
     () =>
       onAuthStateChanged(auth(), (u) => {
+        signOutGate.authChanged(u?.uid ?? null);
         setUser(
           u
             ? {
@@ -48,18 +51,21 @@ export function useParentSession(): {
 
   const uid = user && !user.isAnonymous && user.providerIds.includes('password') ? user.uid : null;
   useEffect(() => {
-    if (!uid || !familyIdLoaded || familyId) {
+    if (!uid || !familyIdLoaded || familyId || signingOut) {
       setRecovery(null);
       return;
     }
     let cancelled = false;
     setRecovery({ uid, done: false, failed: false });
-    readFamilyPointers(uid)
-      .then(async (pointers) => {
-        if (cancelled) return;
-        const found = pickRecoveredFamily(pointers);
-        if (found) await setFamilySession(found);
-        if (!cancelled) setRecovery({ uid, done: true, failed: false });
+    runRecovery({
+      readPointers: () => readFamilyPointers(uid),
+      save: setFamilySession,
+      pick: pickRecoveredFamily,
+      cancelled: () => cancelled,
+      gate: signOutGate,
+    })
+      .then((result) => {
+        if (!cancelled && result !== 'skipped') setRecovery({ uid, done: true, failed: false });
       })
       .catch(() => {
         if (!cancelled) setRecovery({ uid, done: true, failed: true });
@@ -67,7 +73,7 @@ export function useParentSession(): {
     return () => {
       cancelled = true;
     };
-  }, [uid, familyIdLoaded, familyId, attempt]);
+  }, [uid, familyIdLoaded, familyId, attempt, signingOut]);
 
   const mine = recovery && recovery.uid === uid ? recovery : null;
   const route = parentRoute({
@@ -81,10 +87,22 @@ export function useParentSession(): {
   return { route, user, retry: useCallback(() => setAttempt((n) => n + 1), []) };
 }
 
-/** Explicit sign-out and account switch. Uses the same clearing path as removal (handleSignOut). */
-export function signOutAndClear(uid: string) {
-  return handleSignOut({
-    removeDeviceToken: () => removeDeviceToken(deviceTokenDeps(uid)),
-    signOut: signOutUser,
-  });
+/**
+ * Explicit sign-out and account switch. Uses the same clearing path as removal (handleSignOut).
+ * The gate is set first so the recovery step cannot restore the family id while signing out. It
+ * clears when the auth state changes, or here when signOut itself failed.
+ */
+export async function signOutAndClear(uid: string) {
+  signOutGate.begin(uid);
+  try {
+    const result = await handleSignOut({
+      removeDeviceToken: () => removeDeviceToken(deviceTokenDeps(uid)),
+      signOut: signOutUser,
+    });
+    if (result.failedSteps.includes('signOut')) signOutGate.cancel();
+    return result;
+  } catch (e) {
+    signOutGate.cancel();
+    throw e;
+  }
 }

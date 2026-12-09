@@ -15,3 +15,4 @@ export * from './locationSharing';
 export * from './authErrors';
 export * from './parentSession';
 export * from './useParentSession';
+export * from './signOutGate';

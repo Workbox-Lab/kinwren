@@ -6,6 +6,7 @@ import {
   initFamilySession,
   initFirebase,
   runtimeConfigFromExpo,
+  signOutAndClear,
   useDeviceTokenSync,
   useFamilySession,
   useMembershipGuard,
@@ -29,7 +30,7 @@ export default function RootLayout() {
     );
   }, []);
   useDeviceTokenSync();
-  const { route, retry } = useParentSession();
+  const { route, user, retry } = useParentSession();
   // If another parent removes this parent from the family, clear the saved family id, remove the
   // notification token and sign out. Returning the message below unmounts the screens, which
   // stops their Firestore listeners. "Sign in again" clears the message.
@@ -58,6 +59,11 @@ export default function RootLayout() {
           body="Kinwren could not check whether your account already has a family. Check your internet connection and try again. Creating a new family now could leave your first one without a parent."
         />
         <Button label="Try again" onPress={retry} />
+        <Button
+          label="Sign out"
+          kind="secondary"
+          onPress={() => user && void signOutAndClear(user.uid)}
+        />
       </Screen>
     );
   }
