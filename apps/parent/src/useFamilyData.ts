@@ -4,10 +4,12 @@ import {
   watchChildren,
   watchLatestLocation,
   watchLocationSharing,
+  watchMembers,
   watchPlaces,
   type CapabilityState,
   type ChildCard,
   type LatestLocation,
+  type MemberRow,
   type Place,
   type PlaceAlertDoc,
 } from '@kinwren/shared';
@@ -102,4 +104,14 @@ export function useAlerts(familyId: string | null) {
     return watchAlerts(familyId, setAlerts, (e) => setError(String(e)));
   }, [familyId]);
   return { alerts, error };
+}
+
+export function useMembers(familyId: string | null) {
+  const [members, setMembers] = useState<MemberRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!familyId) return;
+    return watchMembers(familyId, setMembers, (e) => setError(String(e)));
+  }, [familyId]);
+  return { members, error };
 }

@@ -28,7 +28,7 @@ export default function RootLayout() {
   }, []);
   useDeviceTokenSync();
   // Shows a plain message after a parent removes this phone from the family.
-  const removedMessage = useMembershipGuard(useFamilySession());
+  const { message: removedMessage } = useMembershipGuard(useFamilySession());
   if (removedMessage) {
     return <EmptyState title="Removed from the family" body={removedMessage} />;
   }

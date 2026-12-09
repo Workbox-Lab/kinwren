@@ -45,7 +45,15 @@ export const RATE_LIMITS = {
   /** Codes one parent may create per hour. */
   createPerUidPerHour: 10,
   hourMs: 60 * 60 * 1000,
+  /** Families one signed-in parent account may create per hour. */
+  createFamilyPerUidPerHour: 10,
 } as const;
+
+/**
+ * users/{uid}/families/{familyId}: written by functions when a parent creates a family or redeems
+ * a parent code, read by that user to find their family again after a reinstall (DECISIONS.md #22).
+ */
+export const USER_FAMILIES_COLLECTION = 'families';
 
 /** Families' alert documents carry the child they are about, so removal can find them. */
 export const ALERTS_COLLECTION = 'alerts';

@@ -114,6 +114,27 @@ describe('monitoring state is visible to the child', () => {
   });
 });
 
+describe('family recovery pointer', () => {
+  const path = `users/mum/families/${F}`;
+  beforeEach(() =>
+    env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), path), { joinedAt: 1 })),
+  );
+  it('is readable by its owner only', async () => {
+    await assertSucceeds(getDoc(doc(as('mum'), path)));
+    await assertSucceeds(getDocs(collection(as('mum'), 'users/mum/families')));
+    await assertFails(getDoc(doc(as('kid'), path)));
+    await assertFails(getDoc(doc(as('stranger'), path)));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), path)));
+    await assertFails(getDocs(collection(as('kid'), 'users/mum/families')));
+  });
+  it('cannot be written, edited or deleted by any client, including its owner', async () => {
+    await assertFails(setDoc(doc(as('mum'), `users/mum/families/other`), { joinedAt: 1 }));
+    await assertFails(setDoc(doc(as('mum'), path), { joinedAt: 2 }));
+    await assertFails(deleteDoc(doc(as('mum'), path)));
+    await assertFails(setDoc(doc(as('kid'), `users/kid/families/${F}`), { joinedAt: 1 }));
+  });
+});
+
 describe('device tokens', () => {
   it('are private to their owner', async () => {
     await assertSucceeds(

@@ -6,6 +6,10 @@
 export const MEMBERSHIP_LOST_MESSAGE =
   'This phone was removed from the family. Kinwren has stopped sharing and signed you out. Ask a parent for a new code if this is a mistake.';
 
+/** Shown on a parent phone whose account was removed from the family. */
+export const PARENT_REMOVED_MESSAGE =
+  'Your account was removed from this family, so you can no longer see it. Another parent removed you. Sign in again to create a new family or to use a code from another parent.';
+
 type Task = () => Promise<void> | void;
 
 const monitoringTasks = new Map<string, Task>();
@@ -37,16 +41,49 @@ export function isMemberWatchDenied(error: unknown): boolean {
   return code === 'permission-denied' || code === 'firestore/permission-denied';
 }
 
+/** How long token removal may take before it counts as failed and sign-out goes ahead. */
+export const TOKEN_REMOVAL_TIMEOUT_MS = 5000;
+
 export interface MembershipLostDeps {
-  /** Deletes this phone's notification token record and invalidates the token. */
+  /**
+   * Deletes this phone's notification token record and invalidates the token. A Firestore delete
+   * does not finish while the phone is offline, so this step is time-limited.
+   */
   removeDeviceToken: Task;
   signOut: Task;
+  /** Override of TOKEN_REMOVAL_TIMEOUT_MS (tests). */
+  tokenTimeoutMs?: number;
+}
+
+/** Rejects when `task` has not finished after `ms`. The task itself is not cancelled. */
+function limited(task: Task, ms: number): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('timed out')), ms);
+    Promise.resolve()
+      .then(task)
+      .then(
+        () => (clearTimeout(timer), resolve()),
+        (e) => (clearTimeout(timer), reject(e)),
+      );
+  });
 }
 
 export interface MembershipLostResult {
   message: string;
   /** Names of the steps that threw. The others still ran. */
   failedSteps: string[];
+}
+
+function stepRunner() {
+  const failedSteps: string[] = [];
+  const run = async (name: string, task: Task) => {
+    try {
+      await task();
+    } catch {
+      failedSteps.push(name);
+    }
+  };
+  return { failedSteps, run };
 }
 
 /**
@@ -56,32 +93,46 @@ export interface MembershipLostResult {
  */
 export async function handleMembershipLost(
   deps: MembershipLostDeps,
+  message: string = MEMBERSHIP_LOST_MESSAGE,
 ): Promise<MembershipLostResult> {
-  const failedSteps: string[] = [];
-  const run = async (name: string, task: Task) => {
-    try {
-      await task();
-    } catch {
-      failedSteps.push(name);
-    }
-  };
+  const { failedSteps, run } = stepRunner();
   for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
   for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
-  await run('removeDeviceToken', deps.removeDeviceToken);
+  await run('removeDeviceToken', () =>
+    limited(deps.removeDeviceToken, deps.tokenTimeoutMs ?? TOKEN_REMOVAL_TIMEOUT_MS),
+  );
   await run('signOut', deps.signOut);
-  return { message: MEMBERSHIP_LOST_MESSAGE, failedSteps };
+  return { message, failedSteps };
+}
+
+/**
+ * Explicit sign-out and account switch on a parent phone. Same steps as removal, in this order:
+ * clear the saved family id (so another account never watches this family), stop monitoring
+ * tasks, remove the notification token while still signed in, then sign out. A failing step
+ * never stops the next one.
+ */
+export async function handleSignOut(deps: MembershipLostDeps): Promise<{ failedSteps: string[] }> {
+  const { failedSteps, run } = stepRunner();
+  for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
+  for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
+  await run('removeDeviceToken', () =>
+    limited(deps.removeDeviceToken, deps.tokenTimeoutMs ?? TOKEN_REMOVAL_TIMEOUT_MS),
+  );
+  await run('signOut', deps.signOut);
+  return { failedSteps };
 }
 
 /** Runs handleMembershipLost at most once, however many permission errors arrive. */
 export function onceMembershipLost(
   deps: MembershipLostDeps,
   show: (message: string) => void,
+  message?: string,
 ): () => Promise<void> {
   let started = false;
   return async () => {
     if (started) return;
     started = true;
-    show((await handleMembershipLost(deps)).message);
+    show((await handleMembershipLost(deps, message)).message);
   };
 }
 

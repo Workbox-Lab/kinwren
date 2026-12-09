@@ -6,8 +6,11 @@ import { getApp } from '@react-native-firebase/app';
 import {
   getAuth,
   connectAuthEmulator,
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInAnonymously,
+  signInWithEmailAndPassword,
   signOut,
 } from '@react-native-firebase/auth';
 import {
@@ -17,6 +20,7 @@ import {
   deleteDoc,
   doc,
   getDocFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -40,11 +44,14 @@ import {
 } from '@react-native-firebase/app-check';
 import { EMULATOR_PORTS, type RuntimeConfig } from './config';
 import type { DeviceTokenDeps } from './deviceTokens';
+import type { FamilyPointer } from './parentSession';
 import { isMemberWatchDenied, type MemberRead, type MembershipWatchDeps } from './membership';
 import {
   CALLABLES,
   paths,
   type CapabilityState,
+  type CreateFamilyRequest,
+  type CreateFamilyResponse,
   type CreatePairingCodeRequest,
   type CreatePairingCodeResponse,
   type RedeemPairingCodeRequest,
@@ -96,6 +103,10 @@ async function call<Req, Res>(name: string, data: Req): Promise<Res> {
   const result = await httpsCallable<Req, Res>(functions(), name)(data);
   return result.data;
 }
+
+/** Parent app. Creates a family and makes the signed-in email account its first parent. */
+export const createFamily = (request: CreateFamilyRequest) =>
+  call<CreateFamilyRequest, CreateFamilyResponse>(CALLABLES.createFamily, request);
 
 /** Parent app. Returns a code to show once and read out to the child. */
 export const createPairingCode = (request: CreatePairingCodeRequest) =>
@@ -149,6 +160,26 @@ export async function readMemberFromServer(familyId: string, uid: string): Promi
 
 export const signOutUser = () => signOut(auth());
 
+/** Parent app: email account actions. The email stays in Firebase Auth and is never written to Firestore. */
+export const signUpWithEmail = (email: string, password: string) =>
+  createUserWithEmailAndPassword(auth(), email.trim(), password);
+export const signInWithEmail = (email: string, password: string) =>
+  signInWithEmailAndPassword(auth(), email.trim(), password);
+export const sendResetEmail = (email: string) => sendPasswordResetEmail(auth(), email.trim());
+
+/**
+ * Parent app: the families this account belongs to, from the recovery pointers. Read from the
+ * server so a stale cache cannot hide a family. Throws when offline (the screen must not offer
+ * "create family" then).
+ */
+export async function readFamilyPointers(uid: string): Promise<FamilyPointer[]> {
+  const snap = await getDocsFromServer(collection(firestore(), paths.userFamilies(uid)));
+  return snap.docs.map((d) => ({
+    familyId: d.id,
+    joinedAt: Number((d.data() as { joinedAt?: unknown }).joinedAt) || 0,
+  }));
+}
+
 /**
  * The signed-in user's id. A background task can start before Firebase Auth has restored the
  * session, so wait for its first answer (at most `timeoutMs`) instead of reading currentUser once.
@@ -196,6 +227,27 @@ export function setLocationCapability(familyId: string, uid: string, state: Capa
 
 type Unsubscribe = () => void;
 type OnError = (error: unknown) => void;
+
+/** Parent app: everyone in the family with the name they typed, for the member list. */
+export function watchMembers(
+  familyId: string,
+  onData: (
+    members: { uid: string; name: string; role: Member['role']; joinedAt: number }[],
+  ) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    collection(firestore(), paths.members(familyId)),
+    (snap) =>
+      onData(
+        snap.docs.map((d) => {
+          const m = d.data() as Member;
+          return { uid: d.id, name: m.displayName, role: m.role, joinedAt: m.joinedAt };
+        }),
+      ),
+    onError,
+  );
+}
 
 /** Parent app: the children in the family, with their names. */
 export function watchChildren(

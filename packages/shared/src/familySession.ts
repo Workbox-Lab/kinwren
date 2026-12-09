@@ -5,6 +5,7 @@ import type { FamilyStorage } from './membership';
 import type { RedeemPairingCodeRequest } from './schema';
 
 let store: FamilyStore | undefined;
+let loaded = false;
 const waiting = new Set<() => void>();
 
 /** Call once at app start with the app's storage. Loads the saved family id. */
@@ -12,6 +13,19 @@ export async function initFamilySession(storage: FamilyStorage) {
   store = createFamilyStore(storage);
   store.subscribe(() => waiting.forEach((l) => l()));
   await store.init();
+  loaded = true;
+  waiting.forEach((l) => l());
+}
+
+/** False until the saved family id has been read from this phone. */
+export function useFamilySessionLoaded(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      waiting.add(listener);
+      return () => void waiting.delete(listener);
+    },
+    () => loaded,
+  );
 }
 
 export const setFamilySession = (familyId: string | null) =>

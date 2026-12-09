@@ -1,8 +1,16 @@
 import { createHash, randomInt } from 'node:crypto';
 import { Timestamp, type Firestore } from 'firebase-admin/firestore';
-import { COLLECTIONS, MAX_ID_LENGTH, PAIRING, RATE_LIMITS, ROLES, type Role } from './contract';
+import {
+  COLLECTIONS,
+  MAX_ID_LENGTH,
+  PAIRING,
+  RATE_LIMITS,
+  ROLES,
+  USER_FAMILIES_COLLECTION,
+  type Role,
+} from './contract';
 import { FlowError } from './errors';
-import { validateName } from './family';
+import { validateName, type Caller } from './family';
 import { consume, refund } from './limits';
 
 export function generateCode(): string {
@@ -93,11 +101,7 @@ export async function createPairingCode(db: Firestore, uid: string, data: unknow
 
 const NOT_VALID = 'This code is not valid or has expired.';
 
-export interface Caller {
-  uid: string;
-  /** True for anonymous sign-in. Children are anonymous; parents sign in with email. */
-  anonymous: boolean;
-}
+export type { Caller };
 
 /**
  * Redeems a code in one transaction: the code is marked used and the member is created together,
@@ -139,9 +143,10 @@ export async function redeemPairingCode(db: Firestore, caller: Caller, data: unk
       const familyId = snap.get('familyId') as string;
       const role = snap.get('role') as Role;
       if (!ROLES.includes(role)) throw new FlowError('not-found', NOT_VALID);
-      // A parent code needs an email account and a child code an anonymous one, so a child
-      // phone can never turn a code into a parent membership.
-      if ((role === 'child') !== caller.anonymous) {
+      // A parent code needs an email-and-password account and a child code an anonymous one, so a
+      // child phone can never turn a code into a parent membership, and no other sign-in provider
+      // enabled in the console can either.
+      if (caller.provider !== (role === 'child' ? 'anonymous' : 'password')) {
         throw new FlowError('permission-denied', 'This code cannot be used with this account.');
       }
       const familyRef = db.doc(`families/${familyId}`);
@@ -152,6 +157,11 @@ export async function redeemPairingCode(db: Firestore, caller: Caller, data: unk
 
       tx.update(codeRef, { usedAt: now, usedBy: caller.uid });
       tx.set(memberRef, { role, displayName, joinedAt: now });
+      if (role === 'parent') {
+        tx.set(db.doc(`users/${caller.uid}/${USER_FAMILIES_COLLECTION}/${familyId}`), {
+          joinedAt: now,
+        });
+      }
       return { familyId, role };
     });
     succeeded = true;

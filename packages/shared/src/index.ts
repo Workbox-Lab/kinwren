@@ -12,3 +12,7 @@ export * from './familySession';
 export * from './familyStore';
 export * from './locationView';
 export * from './locationSharing';
+export * from './authErrors';
+export * from './parentSession';
+export * from './useParentSession';
+export * from './signOutGate';
