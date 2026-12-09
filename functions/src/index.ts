@@ -3,7 +3,7 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { FlowError } from './errors';
-import { buildFamily } from './family';
+import { createFamily as createFamilyLogic, type Caller } from './family';
 import { reportLocation as reportLocationLogic } from './location';
 import { removeMember as removeMemberLogic } from './members';
 import { notifyParents } from './notify';
@@ -36,25 +36,18 @@ async function guard<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Creates a family and makes the caller its first parent. Clients cannot write these docs. */
-export const createFamily = onCall(CALLABLE_OPTIONS, async (request) => {
-  const uid = uidOf(request);
+/** What the callable wrappers need to know about the caller. */
+function callerOf(request: CallableRequest): Caller {
+  return { uid: uidOf(request), provider: request.auth?.token.firebase?.sign_in_provider };
+}
 
-  let docs;
-  try {
-    docs = buildFamily(uid, request.data, Date.now());
-  } catch (error) {
-    throw new HttpsError('invalid-argument', (error as Error).message);
-  }
-
-  const db = getFirestore();
-  const familyRef = db.collection('families').doc();
-  const batch = db.batch();
-  batch.set(familyRef, docs.family);
-  batch.set(familyRef.collection('members').doc(uid), docs.member);
-  await batch.commit();
-  return { familyId: familyRef.id };
-});
+/**
+ * Creates a family and makes the caller its first parent. Clients cannot write these docs.
+ * Email-and-password accounts only, rate limited per uid (createFamily in family.ts).
+ */
+export const createFamily = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(() => createFamilyLogic(getFirestore(), callerOf(request), request.data, Date.now())),
+);
 
 /** A parent creates a single-use pairing code. The role is stored with the code. */
 export const createPairingCode = onCall(CALLABLE_OPTIONS, (request) =>
@@ -63,17 +56,7 @@ export const createPairingCode = onCall(CALLABLE_OPTIONS, (request) =>
 
 /** Redeems a pairing code. The member's role comes from the code, never from the request. */
 export const redeemPairingCode = onCall(CALLABLE_OPTIONS, (request) =>
-  guard(() =>
-    redeemPairingCodeLogic(
-      getFirestore(),
-      {
-        uid: uidOf(request),
-        anonymous: request.auth?.token.firebase?.sign_in_provider === 'anonymous',
-      },
-      request.data,
-      Date.now(),
-    ),
-  ),
+  guard(() => redeemPairingCodeLogic(getFirestore(), callerOf(request), request.data, Date.now())),
 );
 
 /** A parent removes a member and the data that belonged to them. */

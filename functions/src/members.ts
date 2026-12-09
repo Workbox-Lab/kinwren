@@ -1,5 +1,10 @@
 import type { Firestore } from 'firebase-admin/firestore';
-import { ALERTS_COLLECTION, COLLECTIONS, MAX_ID_LENGTH } from './contract';
+import {
+  ALERTS_COLLECTION,
+  COLLECTIONS,
+  MAX_ID_LENGTH,
+  USER_FAMILIES_COLLECTION,
+} from './contract';
 import { FlowError } from './errors';
 import { requireParent } from './pairing';
 
@@ -14,14 +19,15 @@ function requireId(value: unknown, what: string): string {
 export interface RemoveResult {
   /** False when the member document was already gone and this call only finished the cleanup. */
   removed: boolean;
-  deleted: { alerts: number; pairingCodes: number; deviceTokens: number };
+  deleted: { alerts: number; pairingCodes: number; deviceTokens: number; familyPointers: number };
 }
 
 /**
  * A parent removes a member (a child, another parent, or themselves).
  * 1. In one transaction: the caller must be a parent, and the last parent cannot be removed.
  *    The member document goes first, so rules deny the member from that moment on.
- * 2. Then the data that belonged to the member is deleted: device tokens, everything under the
+ * 2. Then the data that belonged to the member is deleted: device tokens, the family recovery
+ *    pointer (users/{uid}/families/{familyId}), everything under the
  *    member document (monitoring state, activity, location), alerts about the member, and the
  *    member's unused pairing codes.
  * Cleanup is safe to repeat: if it failed half way, calling again finishes it. Device tokens are
@@ -57,10 +63,17 @@ export async function removeMember(
     return true;
   });
 
-  const deleted = { alerts: 0, pairingCodes: 0, deviceTokens: 0 };
+  const deleted = { alerts: 0, pairingCodes: 0, deviceTokens: 0, familyPointers: 0 };
 
   if (removed) {
     deleted.deviceTokens = await deleteQuery(db, db.collection(`users/${memberUid}/devices`));
+  }
+  // The recovery pointer for this family only. Scoped by family id, so repeating the call (or
+  // calling it for a non-member) can only delete a pointer that should no longer exist.
+  const pointer = db.doc(`users/${memberUid}/${USER_FAMILIES_COLLECTION}/${familyId}`);
+  if ((await pointer.get()).exists) {
+    await pointer.delete();
+    deleted.familyPointers = 1;
   }
   // Everything below the member document: monitoring/state, activity, location.
   await db.recursiveDelete(memberRef);

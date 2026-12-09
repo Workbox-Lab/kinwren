@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase-admin/app';
 import { getFirestore, Timestamp, type Firestore } from 'firebase-admin/firestore';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { PAIRING, RATE_LIMITS } from '../../functions/src/contract';
+import { createFamily } from '../../functions/src/family';
 import { removeMember } from '../../functions/src/members';
 import {
   createPairingCode,
@@ -37,8 +38,9 @@ beforeEach(async () => {
 });
 
 const T0 = 1_000_000_000_000;
-const kid = (uid: string) => ({ uid, anonymous: true });
-const adult = (uid: string) => ({ uid, anonymous: false });
+const kid = (uid: string) => ({ uid, provider: 'anonymous' });
+const adult = (uid: string) => ({ uid, provider: 'password' });
+const otherProvider = (uid: string) => ({ uid, provider: 'google.com' });
 const rejects = (p: Promise<unknown>, code: string) =>
   expect(p).rejects.toMatchObject({ name: 'FlowError', code });
 
@@ -185,6 +187,38 @@ describe('redeemPairingCode', () => {
     await expect(
       redeemPairingCode(db, adult('mum2'), { code, displayName: 'Mum 2' }, T0 + 2),
     ).resolves.toEqual({ familyId: 'f1', role: 'parent' });
+  });
+
+  it('a non-password, non-anonymous provider can redeem neither a parent nor a child code', async () => {
+    const parentCode = await newCode('parent');
+    const childCode = await newCode('child');
+    await rejects(
+      redeemPairingCode(db, otherProvider('x'), { code: parentCode, displayName: 'X' }, T0 + 1),
+      'permission-denied',
+    );
+    await rejects(
+      redeemPairingCode(db, otherProvider('x'), { code: childCode, displayName: 'X' }, T0 + 2),
+      'permission-denied',
+    );
+    expect((await db.doc('families/f1/members/x').get()).exists).toBe(false);
+    expect((await db.doc('users/x/families/f1').get()).exists).toBe(false);
+  });
+
+  it('redeeming a parent code writes the recovery pointer; a child code writes none', async () => {
+    await redeemPairingCode(
+      db,
+      adult('mum2'),
+      { code: await newCode('parent'), displayName: 'M2' },
+      T0 + 1,
+    );
+    expect((await db.doc('users/mum2/families/f1').get()).data()).toEqual({ joinedAt: T0 + 1 });
+    await redeemPairingCode(
+      db,
+      kid('k1'),
+      { code: await newCode('child'), displayName: 'K' },
+      T0 + 2,
+    );
+    expect((await db.collection('users/k1/families').get()).empty).toBe(true);
   });
 
   it('an email account cannot redeem a child code', async () => {
@@ -352,6 +386,67 @@ async function seedChild(uid: string, familyId = 'f1') {
   await db.doc(`users/${uid}/devices/d2`).set({ fcmToken: 't2', updatedAt: 1 });
 }
 
+describe('createFamily', () => {
+  const input = { familyName: 'Smiths', displayName: 'Ana' };
+
+  it('creates the family, the parent member and the recovery pointer, and stores no email', async () => {
+    const { familyId } = await createFamily(db, adult('ana'), input, T0);
+    expect((await db.doc(`families/${familyId}`).get()).data()).toEqual({
+      name: 'Smiths',
+      createdBy: 'ana',
+      createdAt: T0,
+    });
+    expect((await db.doc(`families/${familyId}/members/ana`).get()).data()).toEqual({
+      role: 'parent',
+      displayName: 'Ana',
+      joinedAt: T0,
+    });
+    expect((await db.doc(`users/ana/families/${familyId}`).get()).data()).toEqual({ joinedAt: T0 });
+  });
+
+  it('refuses anonymous and other providers, and creates nothing', async () => {
+    await rejects(createFamily(db, kid('k1'), input, T0), 'permission-denied');
+    await rejects(createFamily(db, otherProvider('g1'), input, T0), 'permission-denied');
+    await rejects(
+      createFamily(db, { uid: 'n', provider: undefined }, input, T0),
+      'permission-denied',
+    );
+    expect((await db.collection('families').get()).size).toBe(2); // only the two seeded ones
+    expect((await db.collection('users/k1/families').get()).empty).toBe(true);
+  });
+
+  it('refuses the 11th family in an hour and allows again after the window', async () => {
+    for (let i = 0; i < RATE_LIMITS.createFamilyPerUidPerHour; i++) {
+      await createFamily(db, adult('ana'), input, T0 + i);
+    }
+    await rejects(createFamily(db, adult('ana'), input, T0 + 100), 'resource-exhausted');
+    await expect(
+      createFamily(db, adult('ana'), input, T0 + RATE_LIMITS.hourMs + 1),
+    ).resolves.toHaveProperty('familyId');
+    // another account is not affected
+    await expect(createFamily(db, adult('bo'), input, T0 + 100)).resolves.toHaveProperty(
+      'familyId',
+    );
+  });
+
+  it('a parallel burst of 30 creates exactly the hourly limit', async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 30 }, () => createFamily(db, adult('ana'), input, T0)),
+    );
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(
+      RATE_LIMITS.createFamilyPerUidPerHour,
+    );
+  });
+
+  it('rejects bad input without using the allowance', async () => {
+    await rejects(
+      createFamily(db, adult('ana'), { familyName: '', displayName: 'A' }, T0),
+      'invalid-argument',
+    );
+    expect((await db.doc('rateLimits/create_family_uid_ana').get()).exists).toBe(false);
+  });
+});
+
 describe('removeMember', () => {
   it('removes a child and cleans up member, tokens, state, activity, location and alerts', async () => {
     await seedChild('k1');
@@ -359,7 +454,7 @@ describe('removeMember', () => {
     const result = await removeMember(db, 'mum', { familyId: 'f1', memberUid: 'k1' });
     expect(result).toEqual({
       removed: true,
-      deleted: { alerts: 1, pairingCodes: 0, deviceTokens: 2 },
+      deleted: { alerts: 1, pairingCodes: 0, deviceTokens: 2, familyPointers: 0 },
     });
     for (const path of [
       'families/f1/members/k1',
@@ -454,6 +549,18 @@ describe('removeMember', () => {
     expect((await db.doc(`pairingCodes/${hashCode(normaliseCode(used.code))}`).get()).exists).toBe(
       true,
     );
+  });
+
+  it("deletes only the removed parent's pointer for this family, and repeats safely", async () => {
+    await db.doc('families/f1/members/dad2').set({ role: 'parent', displayName: 'D', joinedAt: 1 });
+    await db.doc('users/dad2/families/f1').set({ joinedAt: 1 });
+    await db.doc('users/dad2/families/f9').set({ joinedAt: 1 });
+    const first = await removeMember(db, 'mum', { familyId: 'f1', memberUid: 'dad2' });
+    expect(first.deleted.familyPointers).toBe(1);
+    expect((await db.doc('users/dad2/families/f1').get()).exists).toBe(false);
+    expect((await db.doc('users/dad2/families/f9').get()).exists).toBe(true);
+    const again = await removeMember(db, 'mum', { familyId: 'f1', memberUid: 'dad2' });
+    expect(again.deleted.familyPointers).toBe(0);
   });
 
   it('a repeat call finishes cleanup but does not delete device tokens of a non-member', async () => {

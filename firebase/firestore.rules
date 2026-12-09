@@ -5,6 +5,7 @@ rules_version = '2';
 //  - Members read their own family. Detailed activity is readable by parents only.
 //  - A child device writes only its own monitoring state, so the child always sees what is on.
 //  - Nothing here allows deleting or editing another person's data.
+//  - users/{uid}/families/{familyId} (recovery pointer) is owner-read and function-written.
 //  - pairingCodes and rateLimits are used by Cloud Functions only; the catch-all deny covers them.
 //  - Location, places and place alerts are written by Cloud Functions only (reportLocation,
 //    savePlace, deletePlace), because rules cannot count writes or compare a fix with a place.
@@ -127,6 +128,14 @@ service cloud.firestore {
         && request.resource.data.fcmToken is string
         && request.resource.data.fcmToken.size() <= 4096
         && request.resource.data.updatedAt is number;
+    }
+
+    // Recovery pointer: which family this parent account belongs to, so the sign-in screen can
+    // find it again after a reinstall or on a new phone. Only the owner reads it. Only the
+    // createFamily and redeemPairingCode functions write it, and removeMember deletes it.
+    match /users/{uid}/families/{familyId} {
+      allow read: if signedIn() && request.auth.uid == uid;
+      allow write: if false;
     }
 
     match /{document=**} {
