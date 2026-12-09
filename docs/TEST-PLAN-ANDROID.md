@@ -6,8 +6,7 @@ person who runs a step fills it in. The automated checks (`npm run check`) do no
 steps. They do not run the apps, App Check with Play Integrity, deployed Cloud Functions or
 Firebase Cloud Messaging.
 
-Status of this file: written in Round 2a (membership core), parent flows added in Round 3a, child flows in Round 3b. Later rounds add sections for location,
-SOS and check-ins.
+Status of this file: written in Round 2a (membership core), parent flows added in Round 3a, child flows in Round 3b, SOS and pick-up delivery to a parent phone in Round 4a (section H). Round 4b adds the child-side SOS and check-in sections.
 
 ## Before you start
 
@@ -23,7 +22,7 @@ SOS and check-ins.
   sharing starts (section E), the parent sees a position, the parent removes the phone (F11, B1) and
   the child pairs again with a new code (G11). Run it in that order on two real phones the first time.
   Sections A and B can still be driven with the Firebase console or a script. Record how you called
-  each function. Not built: SOS, check-ins, second-parent join, any pause control.
+  each function. Not built: the child SOS and check-in buttons (section H fires them from a script), second-parent join, any pause control.
 
 Record for every run: date, tester, app build, phone model and Android version, Firebase project
 (emulator or real), App Check provider.
@@ -170,7 +169,56 @@ Android version, Firebase project and App Check provider for each run.
 
 App Check and Play Integrity are not proven by any local test. G7, G12, G13 and G17 depend on them.
 
+## H. SOS and pick-up delivery to a parent phone (Round 4a)
+
+Purpose: prove, on a real parent phone, what no local test can: heads-up, tap routing, permission
+state and acknowledgement. The child button does not exist yet, so a person fires the test signal
+from a computer. **None of these rows has been run. Every Result cell is empty on purpose.** The
+child SOS button stays unavailable until these rows are filled in (Round 4b depends on them).
+
+Needs: the functions and the rules deployed, a parent phone signed in to a test family, a child
+member of that family (a paired phone, or a member made with `createPairingCode` and
+`redeemPairingCode`), Application Default Credentials for your project, and the functions built:
+
+```
+npm run build --workspace @kinwren/functions
+node scripts/fire-test-sos.mjs --project <projectId> --family <familyId> --child <childUid> --kind sos
+```
+
+Add `--confirm` to fire it (without it the script only prints what it would do). `--kind pickup` and
+`--kind ok` fire the other two. The script writes a real alert into the family, so use a test
+family. Against the emulator (`FIRESTORE_EMULATOR_HOST` set) it prints the push instead of sending
+it; the emulator has no FCM.
+
+| #   | Step                                                                                                                                                             | Expected result                                                                                                                                                                                                                    | Result (not run) |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| H1  | Fresh install of the parent app on Android 13 or later. Sign in and reach the app.                                                                               | The Android notification permission dialog appears once. Allow it. The Alerts tab shows no red "Notifications are off" box.                                                                                                        |                  |
+| H2  | Fresh install, deny the dialog. Open the Alerts tab.                                                                                                             | A red "Notifications are off" box says SOS and pick-up alerts will not pop up, with an "Allow notifications" button. Press it, deny again: the button changes to "Open Android settings" and opens the app's settings.             |                  |
+| H3  | In Android settings turn notifications on, return to the app.                                                                                                    | The box disappears without restarting the app.                                                                                                                                                                                     |                  |
+| H4  | Notifications on, app in the background. Fire `--kind sos --confirm`.                                                                                            | The script prints `pushAttempted: true`. The phone shows a heads-up (a banner over other apps) titled "SOS from <name>" with "Pressed just now" and **no position**. Note the sound and vibration. Note whether the screen was on. |                  |
+| H5  | Tap the notification (app in the background).                                                                                                                    | The app opens on the Alerts tab. The SOS is at the top, in red, with the position copied by the server (or "No position was available"), its age at press time, and "Waiting for a parent to mark it as seen".                     |                  |
+| H6  | Kill the app (swipe away, not Force stop). Fire another SOS. Tap the notification.                                                                               | The app starts and opens the Alerts tab (cold start routing). Note how long it took.                                                                                                                                               |                  |
+| H7  | App open on the Map tab. Fire an SOS.                                                                                                                            | A dark red banner "SOS from <name>" shows over the app (Android shows no system notification while the app is open). Tapping it opens Alerts. "Dismiss" hides it.                                                                  |                  |
+| H8  | Lock the phone. Fire an SOS.                                                                                                                                     | Note what the lock screen shows. It must show the name, "SOS" and how long ago, and no coordinates.                                                                                                                                |                  |
+| H9  | Press "A parent has seen this" on the SOS.                                                                                                                       | The button goes away, the card says "A parent has seen this." and leaves the red style. In the Firebase console `signals/<id>` has `status: acknowledged`, `ackAt`, and no parent id; `alerts/sig_..` has `ackBy`.                 |                  |
+| H10 | Press the button again from a second parent phone, or fire the same acknowledge twice.                                                                           | Nothing changes: the first acknowledgement stays.                                                                                                                                                                                  |                  |
+| H11 | Sign in as a second parent on another phone. Fire an SOS.                                                                                                        | Both phones get the push. Acknowledge on one: the other phone's Alerts card updates by itself, but its notification stays in the shade (known limit).                                                                              |                  |
+| H12 | Fire `--kind pickup`, then `--kind ok`.                                                                                                                          | Pick-up pushes on the same channel and shows "asked for a pick up" with the same button. I'm OK does not push and shows "says: I'm OK" in a quiet style, with no button.                                                           |                  |
+| H13 | Fire 6 SOS in a row with `--child` set to the same child (this goes through the limit of 5 per hour).                                                            | The sixth fails with `resource-exhausted`. Nothing is stored for it.                                                                                                                                                               |                  |
+| H14 | Parent phone with no network. Fire an SOS. Reconnect after 2 minutes.                                                                                            | Note whether a push arrives late (time to live is one hour). The Alerts tab shows the SOS after reconnecting.                                                                                                                      |                  |
+| H15 | Fire an SOS 70 minutes after turning the parent phone off. Switch it on.                                                                                         | The push is not delivered (it expired). The Alerts tab still shows the SOS.                                                                                                                                                        |                  |
+| H16 | Sign the parent out on the phone, then fire an SOS.                                                                                                              | `pushAttempted` is `false` after the device record is deleted (if no other parent phone is registered). The alert is stored.                                                                                                       |                  |
+| H17 | Long-press the notification, open the channel settings.                                                                                                          | A channel "SOS and pick-up alerts" at high importance exists. Record the importance shown. Lower it, fire another SOS, and note what happens (the app cannot restore it).                                                          |                  |
+| H18 | Battery saver on, Doze (screen off for 30 minutes, unplugged). Fire an SOS.                                                                                      | Record whether and how late the push shows. Record the phone make and any maker battery setting.                                                                                                                                   |                  |
+| H19 | Force stop the parent app in Android settings. Fire an SOS.                                                                                                      | No push arrives (Android blocks delivery to a force-stopped app). Open the app: the SOS is in Alerts.                                                                                                                              |                  |
+| H20 | Pinning: fire an SOS and do not acknowledge it. In the Firebase console add 55 newer test documents to `families/<id>/alerts` (copy a place alert, change `at`). | The unanswered SOS still shows above the others, even after 50 newer alerts. Delete the test documents afterwards.                                                                                                                 |                  |
+| H21 | With the same family, remove the child in the parent app.                                                                                                        | The child's signals and every alert about it are gone from the console and from Alerts.                                                                                                                                            |                  |
+| H22 | Compare the release manifests (`./gradlew :app:processReleaseMainManifest`) with DECISIONS.md decision 23.                                                       | Same permission lists for both apps. Parent has no location or foreground-service permission.                                                                                                                                      |                  |
+| H23 | In the Firebase console, check the TTL policies after deploying `firestore.indexes.json`.                                                                        | `signals` and `alerts` list `expireAt` with TTL enabled. Note whether an old test alert disappears after its `expireAt` plus a day.                                                                                                |                  |
+
+App Check on `ackSignal` (H9) needs a real device; the emulator does not enforce it.
+
 ## What this plan does not cover
 
-SOS, check-ins, battery measurements, FCM delivery guarantees, Play Console declarations and Play
-approval. They belong to later rounds or to the deployer.
+The child SOS and check-in buttons, the offline queue, battery measurements, Play Console
+declarations and Play approval. They belong to Round 4b, later rounds or the deployer.

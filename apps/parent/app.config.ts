@@ -20,6 +20,8 @@ const config: ExpoConfig = {
     '@react-native-firebase/app',
     '@react-native-firebase/auth',
     '@react-native-firebase/app-check',
+    // Creates the high-importance channel for SOS and pick-up pushes. See the file for why.
+    './plugins/withSosChannel',
   ],
   android: {
     package: 'org.workboxlab.kinwren.parent',

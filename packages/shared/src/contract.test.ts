@@ -7,6 +7,7 @@ import * as fn from '../../../functions/src/contract';
 import { CAPABILITIES } from './capabilities';
 import {
   ACTIVITY_DATA_KEYS,
+  ALERT_TYPES,
   CALLABLES,
   CAPABILITY_STATES,
   CLIENT_TIME_WINDOW,
@@ -17,6 +18,9 @@ import {
   PLACE_KINDS,
   PLACES,
   ROLES,
+  SIGNAL,
+  SIGNAL_KINDS,
+  SIGNAL_STATUSES,
   paths,
 } from './schema';
 
@@ -25,6 +29,11 @@ const listIn = (fnName: string): string[] => {
   const body = rules.slice(rules.indexOf(`function ${fnName}`));
   const m = /hasOnly\(\[([^\]]*)\]\)/.exec(body);
   return [...(m?.[1] ?? '').matchAll(/'(\w+)'/g)].map((x) => x[1]!);
+};
+
+const read = (rel: string) => readFileSync(resolve(__dirname, '../../../', rel), 'utf8');
+const indexes = JSON.parse(read('firebase/firestore.indexes.json')) as {
+  fieldOverrides: { collectionGroup: string; fieldPath: string; ttl: boolean }[];
 };
 
 describe('functions copy matches shared', () => {
@@ -75,5 +84,41 @@ describe('security rules copy matches shared', () => {
   it('uses the same client time window', () => {
     expect(rules).toContain(`request.time.toMillis() - ${CLIENT_TIME_WINDOW.maxAgeMs}`);
     expect(rules).toContain(`request.time.toMillis() + ${CLIENT_TIME_WINDOW.maxFutureMs}`);
+  });
+});
+
+describe('SOS and check-in contract (Round 4a)', () => {
+  it('kinds, statuses, alert types and every limit, hold, TTL, push and channel value', () => {
+    expect([...fn.SIGNAL_KINDS]).toEqual([...SIGNAL_KINDS]);
+    expect([...fn.SIGNAL_STATUSES]).toEqual([...SIGNAL_STATUSES]);
+    expect([...fn.ALERT_TYPES]).toEqual([...ALERT_TYPES]);
+    expect(fn.SIGNAL).toEqual(SIGNAL);
+  });
+  it('has the agreed values and a push that cannot outlive the SOS', () => {
+    expect(SIGNAL.pushTtlMs).toBeLessThanOrEqual(60 * 60 * 1000);
+    expect(SIGNAL.sosRetainMs).toBe(fn.ALERT_RETAIN_MS);
+    expect(SIGNAL.checkInRetainMs).toBe(7 * 24 * 60 * 60 * 1000);
+    expect(SIGNAL.idMinLength).toBeLessThanOrEqual(SIGNAL.idMaxLength);
+    expect(SIGNAL.holdMs).toBeGreaterThan(0);
+    expect(SIGNAL.cancelWindowMs).toBeGreaterThan(0);
+  });
+  it('signal paths: shared, functions and the rules agree', () => {
+    expect(paths.signals('f', 'c')).toBe(`families/f/members/c/${fn.SIGNALS_COLLECTION}`);
+    expect(rules).toContain(`match /${fn.SIGNALS_COLLECTION}/{signalId}`);
+  });
+  it('the parent plugin creates the channel the server names in the push', () => {
+    const plugin = read('apps/parent/plugins/withSosChannel.js');
+    expect(plugin).toContain(`const CHANNEL_ID = '${SIGNAL.channelId}'`);
+    expect(read('apps/parent/app.config.ts')).toContain("'./plugins/withSosChannel'");
+  });
+  it('every new collection group has a TTL on expireAt', () => {
+    for (const group of ['alerts', 'signals', 'rateLimits', 'pairingCodes']) {
+      expect(
+        indexes.fieldOverrides.some(
+          (o) => o.collectionGroup === group && o.fieldPath === 'expireAt' && o.ttl,
+        ),
+        group,
+      ).toBe(true);
+    }
   });
 });

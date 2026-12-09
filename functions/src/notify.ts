@@ -7,7 +7,7 @@ export interface MessagingLike {
     tokens: string[];
     notification: { title: string; body: string };
     data: Record<string, string>;
-    android: { priority: 'high'; ttl: number };
+    android: { priority: 'high'; ttl: number; notification?: { channelId: string } };
   }): Promise<{ responses: { success: boolean; error?: { code?: string } }[] }>;
 }
 
@@ -37,17 +37,39 @@ export interface NotifyResult {
   pruned: number;
 }
 
+/** What to push to parents. `channelId` is set for SOS and pick-up only. */
+export interface PushMessage {
+  title: string;
+  body: string;
+  data: Record<string, string>;
+  channelId?: string;
+  ttlMs?: number;
+}
+
 /**
  * Sends one place alert to every notification token of every parent in the family. FCM accepting a
  * message does not mean the phone showed it, so callers must not treat `sent` as "a parent saw it".
  * Tokens FCM reports as dead are deleted. Never throws: the alert document is already stored.
  */
-export async function notifyParents(
+export function notifyParents(
   db: Firestore,
   messaging: MessagingLike,
   familyId: string,
   alertId: string,
   alert: PlaceAlert,
+): Promise<NotifyResult> {
+  return pushToParents(db, messaging, familyId, {
+    ...alertText(alert),
+    data: { type: 'place', familyId, alertId, kind: alert.kind, at: String(alert.at) },
+  });
+}
+
+/** The shared sender: every parent device token, dead tokens pruned, never throws. */
+export async function pushToParents(
+  db: Firestore,
+  messaging: MessagingLike,
+  familyId: string,
+  message: PushMessage,
 ): Promise<NotifyResult> {
   const result: NotifyResult = { tokens: 0, sent: 0, failed: 0, pruned: 0 };
   try {
@@ -69,9 +91,13 @@ export async function notifyParents(
 
     const response = await messaging.sendEachForMulticast({
       tokens: batch.map((r) => r.token),
-      notification: alertText(alert),
-      data: { type: 'place', familyId, alertId, kind: alert.kind, at: String(alert.at) },
-      android: { priority: 'high', ttl: 60 * 60 * 1000 },
+      notification: { title: message.title, body: message.body },
+      data: message.data,
+      android: {
+        priority: 'high',
+        ttl: message.ttlMs ?? 60 * 60 * 1000,
+        ...(message.channelId ? { notification: { channelId: message.channelId } } : {}),
+      },
     });
     for (const [i, r] of response.responses.entries()) {
       if (r.success) result.sent++;
@@ -84,7 +110,7 @@ export async function notifyParents(
       }
     }
   } catch (error) {
-    console.error('Place alert notification failed:', error);
+    console.error('Parent notification failed:', error);
   }
   return result;
 }

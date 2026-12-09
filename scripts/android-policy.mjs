@@ -61,6 +61,19 @@ export function checkParentHasNoLocation(expoConfig) {
     .map((n) => `parent app plugin ${n} is not allowed`);
 }
 
+/**
+ * The parent app must create the notification channel that SOS and pick-up pushes name
+ * (SIGNAL.channelId, apps/parent/plugins/withSosChannel.js). Checks the prebuilt MainApplication.
+ */
+export function checkSosChannel(mainApplicationSource, channelId) {
+  const problems = [];
+  if (!mainApplicationSource.includes(`"${channelId}"`))
+    problems.push(`MainApplication does not create the notification channel "${channelId}"`);
+  if (!/IMPORTANCE_HIGH/.test(mainApplicationSource))
+    problems.push('the SOS notification channel is not created with IMPORTANCE_HIGH');
+  return problems;
+}
+
 export const APPS = Object.keys(ALLOWED_PERMISSIONS);
 
 // Rejected by name so the failure message says why. Anything else outside the allow-list is also rejected.

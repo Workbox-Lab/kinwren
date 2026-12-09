@@ -1,6 +1,7 @@
 import {
   childCard,
   watchAlerts,
+  watchOpenSos,
   watchChildren,
   watchLatestLocation,
   watchLocationSharing,
@@ -11,7 +12,7 @@ import {
   type LatestLocation,
   type MemberRow,
   type Place,
-  type PlaceAlertDoc,
+  type AlertWithId,
 } from '@kinwren/shared';
 import { useEffect, useState } from 'react';
 
@@ -96,14 +97,20 @@ export function usePlaces(familyId: string | null) {
   return { places, error };
 }
 
+/** The newest 50 alerts and, separately, every open SOS so an old one is never scrolled out. */
 export function useAlerts(familyId: string | null) {
-  const [alerts, setAlerts] = useState<WithId<PlaceAlertDoc>[] | null>(null);
+  const [alerts, setAlerts] = useState<AlertWithId[] | null>(null);
+  const [openSos, setOpenSos] = useState<AlertWithId[]>([]);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     if (!familyId) return;
-    return watchAlerts(familyId, setAlerts, (e) => setError(String(e)));
+    const stops = [
+      watchAlerts(familyId, setAlerts, (e) => setError(String(e))),
+      watchOpenSos(familyId, setOpenSos, (e) => setError(String(e))),
+    ];
+    return () => stops.forEach((stop) => stop());
   }, [familyId]);
-  return { alerts, error };
+  return { alerts, openSos, error };
 }
 
 export function useMembers(familyId: string | null) {

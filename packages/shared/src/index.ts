@@ -18,3 +18,6 @@ export * from './useParentSession';
 export * from './signOutGate';
 export * from './childSession';
 export * from './useChildSession';
+export * from './alertsModel';
+export * from './notificationRouting';
+export * from './notificationPermission';

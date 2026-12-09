@@ -3,6 +3,7 @@ import {
   ALERTS_COLLECTION,
   COLLECTIONS,
   MAX_ID_LENGTH,
+  SIGNALS_COLLECTION,
   USER_FAMILIES_COLLECTION,
 } from './contract';
 import { FlowError } from './errors';
@@ -19,7 +20,13 @@ function requireId(value: unknown, what: string): string {
 export interface RemoveResult {
   /** False when the member document was already gone and this call only finished the cleanup. */
   removed: boolean;
-  deleted: { alerts: number; pairingCodes: number; deviceTokens: number; familyPointers: number };
+  deleted: {
+    alerts: number;
+    signals: number;
+    pairingCodes: number;
+    deviceTokens: number;
+    familyPointers: number;
+  };
 }
 
 /**
@@ -28,7 +35,7 @@ export interface RemoveResult {
  *    The member document goes first, so rules deny the member from that moment on.
  * 2. Then the data that belonged to the member is deleted: device tokens, the family recovery
  *    pointer (users/{uid}/families/{familyId}), everything under the
- *    member document (monitoring state, activity, location), alerts about the member, and the
+ *    member document (monitoring state, activity, location, signals), alerts about the member (place alerts and the child's SOS, pick-up and I'm OK alerts), and the
  *    member's unused pairing codes.
  * Cleanup is safe to repeat: if it failed half way, calling again finishes it. Device tokens are
  * only deleted by the call that removed the member document, so a parent cannot use a repeat call
@@ -63,7 +70,7 @@ export async function removeMember(
     return true;
   });
 
-  const deleted = { alerts: 0, pairingCodes: 0, deviceTokens: 0, familyPointers: 0 };
+  const deleted = { alerts: 0, signals: 0, pairingCodes: 0, deviceTokens: 0, familyPointers: 0 };
 
   if (removed) {
     deleted.deviceTokens = await deleteQuery(db, db.collection(`users/${memberUid}/devices`));
@@ -75,7 +82,8 @@ export async function removeMember(
     await pointer.delete();
     deleted.familyPointers = 1;
   }
-  // Everything below the member document: monitoring/state, activity, location.
+  // Everything below the member document: monitoring/state, activity, location, signals.
+  deleted.signals = (await memberRef.collection(SIGNALS_COLLECTION).count().get()).data().count;
   await db.recursiveDelete(memberRef);
   deleted.alerts = await deleteQuery(
     db,

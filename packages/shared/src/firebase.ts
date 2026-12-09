@@ -26,6 +26,7 @@ import {
   orderBy,
   query,
   setDoc,
+  where,
 } from '@react-native-firebase/firestore';
 import {
   getFunctions,
@@ -35,13 +36,17 @@ import {
 import {
   deleteToken,
   getMessaging,
+  getInitialNotification,
   getToken,
+  onMessage,
+  onNotificationOpenedApp,
   onTokenRefresh,
 } from '@react-native-firebase/messaging';
 import {
   initializeAppCheck,
   ReactNativeFirebaseAppCheckProvider,
 } from '@react-native-firebase/app-check';
+import type { AlertWithId } from './alertsModel';
 import { EMULATOR_PORTS, type RuntimeConfig } from './config';
 import type { DeviceTokenDeps } from './deviceTokens';
 import type { FamilyPointer } from './parentSession';
@@ -49,6 +54,8 @@ import { isMemberWatchDenied, type MemberRead, type MembershipWatchDeps } from '
 import {
   CALLABLES,
   paths,
+  type AckSignalRequest,
+  type AckSignalResponse,
   type CapabilityState,
   type CreateFamilyRequest,
   type CreateFamilyResponse,
@@ -60,7 +67,6 @@ import {
   type LatestLocation,
   type Member,
   type Place,
-  type PlaceAlertDoc,
   type RemoveMemberRequest,
   type RemoveMemberResponse,
   type ReportLocationRequest,
@@ -313,12 +319,54 @@ export function watchPlaces(
 
 export function watchAlerts(
   familyId: string,
-  onData: (alerts: (PlaceAlertDoc & { id: string })[]) => void,
+  onData: (alerts: AlertWithId[]) => void,
   onError: OnError,
 ): Unsubscribe {
   return onSnapshot(
     query(collection(firestore(), paths.alerts(familyId)), orderBy('at', 'desc'), limit(50)),
-    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as PlaceAlertDoc) }))),
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AlertWithId)),
     onError,
   );
 }
+
+/**
+ * Parent app: SOS nobody has acknowledged. A separate query, so an old open SOS stays visible
+ * after 50 newer alerts have pushed it out of the ordinary feed. Two equality filters need no
+ * composite index.
+ */
+export function watchOpenSos(
+  familyId: string,
+  onData: (alerts: AlertWithId[]) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    query(
+      collection(firestore(), paths.alerts(familyId)),
+      where('type', '==', 'sos'),
+      where('status', '==', 'accepted'),
+    ),
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AlertWithId)),
+    onError,
+  );
+}
+
+/** Parent app. "I've seen this" for an SOS or pick-up. The first acknowledgement wins. */
+export const ackSignal = (request: AckSignalRequest) =>
+  call<AckSignalRequest, AckSignalResponse>(CALLABLES.ackSignal, request);
+
+type PushMessage = {
+  notification?: { title?: string; body?: string };
+  data?: Record<string, unknown>;
+};
+
+/** A push that arrives while the app is open. Android does not show it, so the app must. */
+export const onForegroundMessage = (callback: (message: PushMessage) => void) =>
+  onMessage(messaging(), callback);
+
+/** The user tapped a notification while the app was in the background. */
+export const onNotificationOpened = (callback: (message: PushMessage) => void) =>
+  onNotificationOpenedApp(messaging(), callback);
+
+/** The notification that started the app from a closed state (null when it was not a tap). */
+export const readInitialNotification = (): Promise<PushMessage | null> =>
+  getInitialNotification(messaging());

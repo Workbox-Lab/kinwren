@@ -16,6 +16,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { familyStorage } from '../src/familyStorage';
+import { NotificationBanner } from '../src/NotificationBanner';
+import { useParentNotifications } from '../src/useNotifications';
 
 export default function RootLayout() {
   useEffect(() => {
@@ -31,6 +33,8 @@ export default function RootLayout() {
   }, []);
   useDeviceTokenSync();
   const { route, user, retry } = useParentSession();
+  // Permission request, foreground banner and tap routing for SOS, pick-up and place alerts.
+  const notifications = useParentNotifications(route === 'app');
   // If another parent removes this parent from the family, clear the saved family id, remove the
   // notification token and sign out. Returning the message below unmounts the screens, which
   // stops their Firestore listeners. "Sign in again" clears the message.
@@ -84,6 +88,11 @@ export default function RootLayout() {
           <Stack.Screen name="(tabs)" />
         </Stack.Protected>
       </Stack>
+      <NotificationBanner
+        banner={notifications.banner}
+        onOpen={notifications.open}
+        onDismiss={notifications.dismiss}
+      />
     </>
   );
 }

@@ -16,6 +16,7 @@ import {
   setDoc,
   deleteDoc,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
 import { CAPABILITIES } from '../../packages/shared/src/capabilities';
@@ -471,5 +472,100 @@ describe('location, places and place alerts (functions write, clients only read)
 
   it('the child can still read what the parent sees about its own location state', async () => {
     await assertSucceeds(getDoc(doc(as('kid'), `families/${F}/members/kid/monitoring/state`)));
+  });
+});
+
+describe('signals (SOS, pick-up, I\u2019m OK) and the alerts they create', () => {
+  const sig = (uid = 'kid', fam = F, id = 's1') => `families/${fam}/members/${uid}/signals/${id}`;
+  const forged = { kind: 'sos', status: 'acknowledged', pressedAt: 1, receivedAt: 1 };
+  beforeEach(() =>
+    env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, sig()), {
+        kind: 'sos',
+        status: 'accepted',
+        pressedAt: 1,
+        receivedAt: 1,
+      });
+      await setDoc(doc(db, sig('kid2', 'fam2')), { kind: 'ok', status: 'accepted' });
+      await setDoc(doc(db, `families/${F}/alerts/sig_kid_s1`), {
+        type: 'sos',
+        childUid: 'kid',
+        status: 'accepted',
+        at: 1,
+      });
+    }),
+  );
+
+  it('the child and the parents of that family read the status', async () => {
+    await assertSucceeds(getDoc(doc(as('kid'), sig())));
+    await assertSucceeds(getDoc(doc(as('mum'), sig())));
+    await assertSucceeds(getDocs(collection(as('kid'), `families/${F}/members/kid/signals`)));
+    await assertSucceeds(getDocs(collection(as('mum'), `families/${F}/members/kid/signals`)));
+  });
+  it('strangers, other families, unauthenticated users and unscoped queries are refused', async () => {
+    await assertFails(getDoc(doc(as('stranger'), sig())));
+    await assertFails(getDoc(doc(as('dad'), sig())));
+    await assertFails(getDoc(doc(as('kid2'), sig())));
+    await assertFails(getDoc(doc(as('mum'), sig('kid2', 'fam2'))));
+    await assertFails(getDoc(doc(as('kid'), sig('kid2', 'fam2'))));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), sig())));
+    await assertFails(getDocs(collectionGroup(as('mum'), 'signals')));
+    await assertFails(getDocs(collectionGroup(as('kid'), 'signals')));
+  });
+  it('a sibling child cannot read another child\u2019s status', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), `families/${F}/members/kid9`), {
+        role: 'child',
+        displayName: 'Nine',
+        joinedAt: 1,
+      }),
+    );
+    await assertFails(getDoc(doc(as('kid9'), sig())));
+  });
+  it('nobody can create, edit or delete a status: not the child, a parent, a stranger or another family', async () => {
+    for (const uid of ['kid', 'mum', 'stranger', 'dad']) {
+      await assertFails(setDoc(doc(as(uid), sig('kid', F, 'forged-1234567890')), forged));
+      await assertFails(updateDoc(doc(as(uid), sig()), { status: 'acknowledged' }));
+      await assertFails(deleteDoc(doc(as(uid), sig())));
+    }
+    // A child cannot plant a signal under a sibling or into another family.
+    await assertFails(setDoc(doc(as('kid'), sig('kid2', 'fam2', 'forged-1234567890')), forged));
+  });
+  it('a removed child and a removed parent lose read access', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), `families/${F}/members/kid`));
+      await deleteDoc(doc(ctx.firestore(), `families/${F}/members/mum`));
+    });
+    await assertFails(getDoc(doc(as('kid'), sig())));
+    await assertFails(getDoc(doc(as('mum'), sig())));
+  });
+  it('the child cannot read the parent alert for its own SOS, and cannot forge or edit one', async () => {
+    const a = `families/${F}/alerts/sig_kid_s1`;
+    await assertSucceeds(getDoc(doc(as('mum'), a)));
+    await assertFails(getDoc(doc(as('kid'), a)));
+    for (const uid of ['kid', 'mum', 'stranger']) {
+      await assertFails(
+        setDoc(doc(as(uid), `families/${F}/alerts/sig_kid_forged`), {
+          type: 'sos',
+          status: 'accepted',
+        }),
+      );
+      await assertFails(updateDoc(doc(as(uid), a), { status: 'acknowledged' }));
+      await assertFails(deleteDoc(doc(as(uid), a)));
+    }
+  });
+  it('a parent can run the open-SOS query used by the Alerts tab, in its own family only', async () => {
+    const open = (uid: string, fam = F) =>
+      getDocs(
+        query(
+          collection(as(uid), `families/${fam}/alerts`),
+          where('type', '==', 'sos'),
+          where('status', '==', 'accepted'),
+        ),
+      );
+    await assertSucceeds(open('mum'));
+    await assertFails(open('kid'));
+    await assertFails(open('mum', 'fam2'));
   });
 });
