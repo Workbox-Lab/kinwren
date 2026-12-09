@@ -15,7 +15,14 @@ const config: ExpoConfig = {
     'expo-dev-client',
     [
       'expo-build-properties',
-      { android: { compileSdkVersion: 36, targetSdkVersion: 36, minSdkVersion: 26 } },
+      {
+        android: {
+          compileSdkVersion: 37,
+          targetSdkVersion: 36,
+          minSdkVersion: 26,
+          kotlinVersion: '2.4.0',
+        },
+      },
     ],
     '@react-native-firebase/app',
     '@react-native-firebase/auth',

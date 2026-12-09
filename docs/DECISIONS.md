@@ -213,3 +213,7 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **Child side unchanged.** The SOS tab still says it is not available, `useMonitoringState` still reports `sos` and `checkIns` as `off`, and the capability texts (`When you press SOS, your parents are alerted.`) are unchanged because the inventory test ties them to the transparency card. Their wording over-promises and is rewritten with the button in 4b.
 
 **Not proven.** Nothing ran on a device: not the FCM heads-up, the channel importance, the permission dialog, tap routing from a closed app, App Check on the new callables, the TTL policies or delivery under Doze and battery savers. A force-stopped parent app gets no push.
+
+## 24. Android toolchain alignment (compileSdk 37, Kotlin 2.4.0)
+
+`@react-native-firebase/auth` 27.2 pulls `firebase-auth` 25.0.0, whose Kotlin metadata is 2.4.0. Expo SDK 58 and React Native 0.88 build with Kotlin 2.2.0, which cannot read it. Both apps now set `kotlinVersion: '2.4.0'` in `expo-build-properties`, which is the same version React Native Firebase itself defaults to. No `-Xskip-metadata-version-check` or other bypass is used. Several Expo 58 modules also require `compileSdk` 37, so `compileSdkVersion` is 37 while `targetSdkVersion` stays 36 (target behaviour is unchanged). `.gitignore` now covers `google-services*.json` except `google-services.example.json`.
