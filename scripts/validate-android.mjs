@@ -7,6 +7,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
+  checkChildLocationConfig,
+  checkParentHasNoLocation,
   checkPermissions,
   findTrackedSecrets,
   parseManifestPermissions,
@@ -42,9 +44,15 @@ try {
       fail(`${name}: platforms must be ["android"]`);
     if (exp.ios) fail(`${name}: ios config must not exist`);
     if (exp.android?.package !== id) fail(`${name}: android.package must be ${id}`);
-    const declared = exp.android?.permissions ?? [];
+    // Plugins can add a permission to the resolved config that blockedPermissions then removes
+    // from the manifest (tools:node="remove"). The prebuild check below looks at the real manifest.
+    const blocked = exp.android?.blockedPermissions ?? [];
+    const declared = (exp.android?.permissions ?? []).filter((p) => !blocked.includes(p));
     console.log(`${name} config permissions: ${declared.join(', ') || '(none)'}`);
     for (const p of checkPermissions(declared, name)) fail(`${name}: ${p}`);
+    const configProblems =
+      name === 'child' ? checkChildLocationConfig(exp) : checkParentHasNoLocation(exp);
+    for (const p of configProblems) fail(`${name}: ${p}`);
 
     if (prebuild) {
       writeFileSync(
@@ -73,6 +81,13 @@ try {
         const requested = parseManifestPermissions(readFileSync(manifest, 'utf8'));
         console.log(`${name} manifest permissions: ${requested.join(', ') || '(none)'}`);
         for (const p of checkPermissions(requested, name)) fail(`${name} manifest: ${p}`);
+      }
+      if (name === 'child') {
+        // The service type is declared by the expo-location library manifest and merged by Gradle,
+        // so it is not in the prebuilt app manifest. Check the library declares it.
+        const lib = join(root, 'node_modules/expo-location/android/src/main/AndroidManifest.xml');
+        if (!existsSync(lib) || !/foregroundServiceType="location"/.test(readFileSync(lib, 'utf8')))
+          fail('child: expo-location does not declare a location foreground service type');
       }
       rmSync(join(dir, 'android'), { recursive: true, force: true }); // generated and git-ignored
     }

@@ -10,8 +10,12 @@ import {
   CALLABLES,
   CAPABILITY_STATES,
   CLIENT_TIME_WINDOW,
+  LOCATION,
+  LOCATION_LIMIT,
   MAX_NAME_LENGTH,
   PAIRING,
+  PLACE_KINDS,
+  PLACES,
   ROLES,
 } from './schema';
 
@@ -32,6 +36,16 @@ describe('functions copy matches shared', () => {
     expect(fn.PAIRING.alphabet).toBe(PAIRING.alphabet);
     expect(fn.PAIRING.codeLength).toBe(PAIRING.codeLength);
     expect(fn.PAIRING.ttlMs).toBe(PAIRING.ttlMs);
+  });
+  it('location, place and write-limit parameters', () => {
+    expect(fn.LOCATION).toEqual(LOCATION);
+    expect(fn.LOCATION_LIMIT).toEqual(LOCATION_LIMIT);
+    expect(fn.PLACES).toEqual(PLACES);
+    expect([...fn.PLACE_KINDS]).toEqual([...PLACE_KINDS]);
+  });
+  it('client time window equals the location window', () => {
+    expect(LOCATION.maxAgeMs).toBe(CLIENT_TIME_WINDOW.maxAgeMs);
+    expect(LOCATION.maxFutureMs).toBe(CLIENT_TIME_WINDOW.maxFutureMs);
   });
   it('capability ids and states', () => {
     expect([...fn.CAPABILITY_IDS].sort()).toEqual(CAPABILITIES.map((c) => c.id).sort());

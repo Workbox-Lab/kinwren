@@ -6,16 +6,21 @@ import { getApp } from '@react-native-firebase/app';
 import {
   getAuth,
   connectAuthEmulator,
+  onAuthStateChanged,
   signInAnonymously,
   signOut,
 } from '@react-native-firebase/auth';
 import {
   getFirestore,
+  collection,
   connectFirestoreEmulator,
   deleteDoc,
   doc,
   getDocFromServer,
+  limit,
   onSnapshot,
+  orderBy,
+  query,
   setDoc,
 } from '@react-native-firebase/firestore';
 import {
@@ -39,12 +44,22 @@ import { isMemberWatchDenied, type MemberRead, type MembershipWatchDeps } from '
 import {
   CALLABLES,
   paths,
+  type CapabilityState,
   type CreatePairingCodeRequest,
   type CreatePairingCodeResponse,
   type RedeemPairingCodeRequest,
   type RedeemPairingCodeResponse,
+  type DeletePlaceRequest,
+  type LatestLocation,
+  type Member,
+  type Place,
+  type PlaceAlertDoc,
   type RemoveMemberRequest,
   type RemoveMemberResponse,
+  type ReportLocationRequest,
+  type ReportLocationResponse,
+  type SavePlaceRequest,
+  type SavePlaceResponse,
 } from './schema';
 
 let initialised = false;
@@ -133,3 +148,125 @@ export async function readMemberFromServer(familyId: string, uid: string): Promi
 }
 
 export const signOutUser = () => signOut(auth());
+
+/**
+ * The signed-in user's id. A background task can start before Firebase Auth has restored the
+ * session, so wait for its first answer (at most `timeoutMs`) instead of reading currentUser once.
+ */
+export function waitForUid(timeoutMs = 8000): Promise<string | null> {
+  const now = auth().currentUser;
+  if (now) return Promise.resolve(now.uid);
+  return new Promise((resolve) => {
+    let done = false;
+    let stop: () => void = () => undefined;
+    const finish = (uid: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      stop();
+      resolve(uid);
+    };
+    const timer = setTimeout(() => finish(auth().currentUser?.uid ?? null), timeoutMs);
+    stop = onAuthStateChanged(auth(), (user) => finish(user?.uid ?? null));
+  });
+}
+
+/** Child app. One position. The function checks membership, the write limit and the data. */
+export const reportLocation = (request: ReportLocationRequest) =>
+  call<ReportLocationRequest, ReportLocationResponse>(CALLABLES.reportLocation, request);
+
+/** Parent app. Adds a place, or edits one when `placeId` is set. */
+export const savePlace = (request: SavePlaceRequest) =>
+  call<SavePlaceRequest, SavePlaceResponse>(CALLABLES.savePlace, request);
+
+export const deletePlace = (request: DeletePlaceRequest) =>
+  call<DeletePlaceRequest, { deleted: boolean }>(CALLABLES.deletePlace, request);
+
+/**
+ * Child app. Records on the server whether location is on, so the parents see "off" instead of an
+ * old position that looks current. Merges into monitoring/state (the rules check the keys).
+ */
+export function setLocationCapability(familyId: string, uid: string, state: CapabilityState) {
+  return setDoc(
+    doc(firestore(), paths.monitoringState(familyId, uid)),
+    { capabilities: { location: state }, updatedAt: Date.now() },
+    { merge: true },
+  );
+}
+
+type Unsubscribe = () => void;
+type OnError = (error: unknown) => void;
+
+/** Parent app: the children in the family, with their names. */
+export function watchChildren(
+  familyId: string,
+  onData: (children: { uid: string; name: string }[]) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    collection(firestore(), paths.members(familyId)),
+    (snap) =>
+      onData(
+        snap.docs
+          .filter((d) => (d.data() as Member).role === 'child')
+          .map((d) => ({ uid: d.id, name: (d.data() as Member).displayName })),
+      ),
+    onError,
+  );
+}
+
+export function watchLatestLocation(
+  familyId: string,
+  childUid: string,
+  onData: (latest: LatestLocation | null) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    doc(firestore(), paths.latestLocation(familyId, childUid)),
+    (snap) => onData(snap.exists() ? (snap.data() as LatestLocation) : null),
+    onError,
+  );
+}
+
+export function watchLocationSharing(
+  familyId: string,
+  childUid: string,
+  onData: (state: CapabilityState | null) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    doc(firestore(), paths.monitoringState(familyId, childUid)),
+    (snap) =>
+      onData(
+        snap.exists()
+          ? ((snap.data() as { capabilities?: Record<string, CapabilityState> }).capabilities
+              ?.location ?? null)
+          : null,
+      ),
+    onError,
+  );
+}
+
+export function watchPlaces(
+  familyId: string,
+  onData: (places: (Place & { id: string })[]) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    collection(firestore(), paths.places(familyId)),
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Place) }))),
+    onError,
+  );
+}
+
+export function watchAlerts(
+  familyId: string,
+  onData: (alerts: (PlaceAlertDoc & { id: string })[]) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(firestore(), paths.alerts(familyId)), orderBy('at', 'desc'), limit(50)),
+    (snap) => onData(snap.docs.map((d) => ({ id: d.id, ...(d.data() as PlaceAlertDoc) }))),
+    onError,
+  );
+}

@@ -1,13 +1,17 @@
 import { initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
 import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https';
 import { FlowError } from './errors';
 import { buildFamily } from './family';
+import { reportLocation as reportLocationLogic } from './location';
 import { removeMember as removeMemberLogic } from './members';
+import { notifyParents } from './notify';
 import {
   createPairingCode as createPairingCodeLogic,
   redeemPairingCode as redeemPairingCodeLogic,
 } from './pairing';
+import { deletePlace as deletePlaceLogic, savePlace as savePlaceLogic } from './places';
 
 initializeApp();
 
@@ -75,4 +79,32 @@ export const redeemPairingCode = onCall(CALLABLE_OPTIONS, (request) =>
 /** A parent removes a member and the data that belonged to them. */
 export const removeMember = onCall(CALLABLE_OPTIONS, (request) =>
   guard(() => removeMemberLogic(getFirestore(), uidOf(request), request.data)),
+);
+
+/**
+ * A child phone reports its position. Membership, the per-child write limit, the single latest
+ * position and arrive/leave detection all happen in reportLocation. Notifications go out after
+ * the data is stored, and a failure to notify never fails the report.
+ */
+export const reportLocation = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(async () => {
+    const db = getFirestore();
+    const result = await reportLocationLogic(db, uidOf(request), request.data, Date.now());
+    const familyId = (request.data as { familyId: string }).familyId;
+    for (const { id, alert } of result.alerts) {
+      await notifyParents(db, getMessaging(), familyId, id, alert);
+    }
+    // The phone gets no alert details back: it only learns whether the fix was stored.
+    return { stored: result.stored };
+  }),
+);
+
+/** A parent adds or edits a place. */
+export const savePlace = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(() => savePlaceLogic(getFirestore(), uidOf(request), request.data, Date.now())),
+);
+
+/** A parent deletes a place. */
+export const deletePlace = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(() => deletePlaceLogic(getFirestore(), uidOf(request), request.data)),
 );

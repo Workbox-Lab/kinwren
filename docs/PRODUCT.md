@@ -14,20 +14,21 @@ Record of the owner request: the original brief wanted detailed history hidden f
 
 ## Feature matrix (Android)
 
-| Area     | Feature                                | Status (Round 2a)   | Notes                                                                                                     |
-| -------- | -------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
-| Platform | Android parent and child apps          | Shell               | Expo development builds. Android only.                                                                    |
-| Account  | Family, roles, membership              | Functions and rules | Create family, create and redeem pairing codes, remove member. Sign-in and pairing screens are not built. |
-| Child    | Transparency card and permission state | Built               | Lists every item in the data inventory with its current state.                                            |
-| Child    | SOS button                             | Not built           | Shell screen explains this. Round 2.                                                                      |
-| Child    | "I'm OK", "Pick me up" check-ins       | Not built           | Round 2.                                                                                                  |
-| Child    | Screen time left                       | Not built           | Round 3.                                                                                                  |
-| Child    | Family chat                            | Not built           | Round 2 or 3.                                                                                             |
-| Parent   | Map (live location)                    | Not built           | Round 2. Needs foreground and background location, Play declaration.                                      |
-| Parent   | Alerts, places, geofences              | Not built           | Round 2. Android limits geofences and delays delivery, so timing is not promised.                         |
-| Parent   | Controls (screen time, app limits)     | Not built           | Round 3. Needs Usage Access. Enforced app blocking is not promised (see below).                           |
-| Parent   | Activity (usage reports)               | Not built           | Round 3. Parent-only.                                                                                     |
-| Both     | Push notifications                     | Token only          | The device registers for notifications; no notification is sent in this version.                          |
+| Area     | Feature                                                  | Status (Round 2a)      | Notes                                                                                                                                    |
+| -------- | -------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Platform | Android parent and child apps                            | Shell                  | Expo development builds. Android only.                                                                                                   |
+| Account  | Family, roles, membership                                | Functions and rules    | Create family, create and redeem pairing codes, remove member. Sign-in and pairing screens are not built.                                |
+| Child    | Transparency card and permission state                   | Built                  | Lists every item in the data inventory with its current state.                                                                           |
+| Child    | SOS button                                               | Not built              | Shell screen explains this. Round 2.                                                                                                     |
+| Child    | "I'm OK", "Pick me up" check-ins                         | Not built              | Round 2.                                                                                                                                 |
+| Child    | Screen time left                                         | Not built              | Round 3.                                                                                                                                 |
+| Child    | Family chat                                              | Not built              | Round 2 or 3.                                                                                                                            |
+| Child    | Background location sharing                              | Built, not on a device | Parent-controlled. Foreground service with a visible notification, in-app notice, no child pause. Android can still stop it (see below). |
+| Parent   | Family map: last position, speed, battery                | Built, not on a device | Last known position with its age, never shown as live. Drawn without map tiles; opens the parent's own map app for streets.              |
+| Parent   | Places (Home, School, Grandma's) and arrive/leave alerts | Built, not on a device | Detected on the server from the position stream, with notifications through FCM. Best effort, can be late or missed.                     |
+| Parent   | Controls (screen time, app limits)                       | Not built              | Round 3. Needs Usage Access. Enforced app blocking is not promised (see below).                                                          |
+| Parent   | Activity (usage reports)                                 | Not built              | Round 3. Parent-only.                                                                                                                    |
+| Both     | Push notifications                                       | Place alerts           | Parents get a notification for an arrive or leave alert. Delivery is best effort.                                                        |
 
 ## What is not promised
 
@@ -55,6 +56,9 @@ Access is controlled by a **membership document** at `families/{familyId}/member
 - **Pairing codes** (built as Cloud Functions, no screens yet): a parent in the family creates a code for a `child` or a second `parent`. The code is shown once, works once, and expires after 15 minutes. Only its hash is stored. Failed attempts are rate-limited per phone and per family, and the limit holds when many requests arrive at once. The role comes from the code, so a child's phone cannot join as a parent. Parents have to be signed in with email and children anonymously for this check to work.
 - **Removing a member** (built as a Cloud Function, no screen yet): a parent removes a child or another parent. The last parent cannot be removed. New reads and writes are refused from then on because rules read the membership document (an already-open listener on production was not tested); the member's data is then deleted (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). The sign-in account itself is not deleted and sessions are not revoked.
 - **On the child phone**, when the family membership disappears, the app stops its monitoring tasks, clears local family data, removes its notification token, signs out, and shows a plain message. This needs the phone to be online and the app running or opened; it is not instant. The child app saves the family id on the phone, so after a restart the check starts again at app start. This is covered by unit tests and has not been run on a device. A removal is only acted on when the server confirms it, so being offline or an unrelated error never signs the child out.
+- **Location sharing is best effort, never "always on".** It runs as an Android foreground service that Kinwren starts when the child taps Start sharing. Android, battery savers and some phone makers can stop it. It does not restart after a phone restart or a force stop until the child opens the app (the boot permission is blocked on purpose). The parent app shows each position with its age: after 15 minutes it is greyed and marked possibly out of date, after an hour it is marked "may be off".
+- **Parents control sharing. There is no child pause.** The child app shows that sharing is on and who sees it, and cannot pause it from inside Kinwren. The child can still turn location off in Android settings; Kinwren then stops, tells the parents that sharing is off, and never restarts silently. A parent turns sharing off for good by removing the child from the family.
+- **Place alerts** are decided on the server from consecutive positions: two usable fixes in a row on the other side of the place edge, with an extra margin so a position on the edge does not count. The first side seen for a place never raises an alert. A phone that was offline sends only its newest position, so alerts can be late (marked "reported late") or missed. The smallest place radius is 150 m. Position accuracy worse than 100 m is ignored for places. Alerts are not an emergency service and not a guarantee that someone arrived.
 - **Notification tokens** are stored per phone and refreshed when Google rotates them. Nothing is sent to them in this version.
 - **Parents can leave no family empty.** Parent-removal works only while another parent remains.
 
@@ -80,7 +84,7 @@ The card is generated from the same registry as the inventory, so adding collect
 | Guessable pairing code                      | About 50 bits, 15 minutes, single use, hashed at rest, 5 failed attempts per phone and 15 per family per 15 minutes.                                         | Someone creating many anonymous accounts is limited only by App Check, which the local tests do not prove. |
 | A modified app calls the backend            | App Check (Play Integrity) is wired and enforced on callables.                                                                                               | Not proven by emulator tests.                                                                              |
 | Leaked credentials                          | `google-services.json`, service accounts, `.env` and `.firebaserc` are git-ignored; the local check fails if tracked.                                        | A developer pasting secrets elsewhere.                                                                     |
-| Abuse of SOS or notifications               | Not built. Rate limits are required when it is.                                                                                                              | —                                                                                                          |
+| Abuse of SOS or notifications               | Place alerts are written by the server only, so a child or parent cannot forge one. A child phone is limited to 20 accepted location writes per 10 minutes.  | SOS is not built. A child phone can still send false positions (self-reported by the phone).               |
 | Compromised Firebase or Google account      | Out of scope. Deployers should use 2-step verification on the owning Google account.                                                                         | Everything in the project.                                                                                 |
 
 ## Store-policy risks
@@ -88,7 +92,7 @@ The card is generated from the same registry as the inventory, so adding collect
 Distributing a build through Google Play is the deployer's choice and responsibility. Risks to plan for, to be re-checked against current Play policy before each release:
 
 - **Monitoring and stalkerware policy.** Apps that monitor people must be disclosed to the person monitored. The visible child notice is designed for this.
-- **Background location** needs a declaration, a prominent in-app disclosure and a foreground service with a notification. Approval is not guaranteed.
+- **Background location** needs a declaration, a prominent in-app disclosure and a foreground service with a notification. Approval is not guaranteed. The child app has the in-app notice and the notification; the Play Console declaration and the Android 17 fine-location declaration are the deployer's to file. Whether the child app falls under the Families policy is undecided.
 - **Usage access** (`PACKAGE_USAGE_STATS`) and **Accessibility** are restricted to approved uses.
 - **SMS and call-log** permissions are not used and are rejected by the local check.
 - **Data safety form and privacy policy** must match [PRIVACY.md](PRIVACY.md) for the deployer's own build.
@@ -99,5 +103,5 @@ No one has submitted Kinwren to Play review. Approval is unknown.
 ## Rounds
 
 1. **Foundation.** Shells, Firebase wiring, rules and tests, data model, docs, local checks.
-2. **Safety core.** Split into pull requests: **2a membership core** (pairing codes, member removal, rules hardening, per-app permissions; this version, no screens), then location and places, then SOS and check-ins. Sign-in and pairing screens are needed before any of it can be used by a person.
+2. **Safety core.** Split into pull requests: **2a membership core** (pairing codes, member removal, rules hardening, per-app permissions; this version, no screens), then **location and places** (this version: child location sharing, family map, places, arrive/leave alerts), then SOS and check-ins. Sign-in and pairing screens are needed before any of it can be used by a person.
 3. **Screen time.** Usage reports and parent-set limits, subject to Play policy.

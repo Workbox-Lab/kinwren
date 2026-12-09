@@ -11,6 +11,8 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { familyStorage } from '../src/familyStorage';
+// Defines the background location task at module level, before React mounts.
+import '../src/locationTask';
 
 export default function RootLayout() {
   useEffect(() => {

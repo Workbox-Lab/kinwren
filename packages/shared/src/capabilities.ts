@@ -52,10 +52,11 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     id: 'location',
     title: 'Location',
-    childText: 'Your parents will be able to see where this phone is. Not built yet.',
+    childText:
+      'Your parents can see where this phone is, how fast it is moving and its battery level, even when the app is closed. Your parents choose this, and a notification shows while it is on.',
     visibleTo: 'child-and-parents',
     androidPermission: 'android.permission.ACCESS_FINE_LOCATION',
-    availability: 'planned',
+    availability: 'built',
   },
   {
     id: 'sos',
