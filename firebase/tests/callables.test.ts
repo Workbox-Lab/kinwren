@@ -8,7 +8,15 @@ import { RATE_LIMITS } from '../../functions/src/contract';
 
 const PROJECT = 'demo-kinwren';
 type Fn = { run: (request: CallableRequest) => Promise<unknown> };
-let fns: Record<'createFamily' | 'createPairingCode' | 'redeemPairingCode' | 'removeMember', Fn>;
+let fns: Record<
+  | 'createFamily'
+  | 'createPairingCode'
+  | 'redeemPairingCode'
+  | 'removeMember'
+  | 'sendSignal'
+  | 'ackSignal',
+  Fn
+>;
 let db: FirebaseFirestore.Firestore;
 
 beforeAll(async () => {
@@ -169,5 +177,83 @@ describe('pairing wrappers', () => {
       fns.removeMember.run(req('password', { familyId: 'x'.repeat(500), memberUid: 'a' }, 'mum')),
       'invalid-argument',
     );
+  });
+});
+
+describe('sendSignal and ackSignal wrappers', () => {
+  const sigId = 'wrapper-signal-0001';
+  const body = (extra: Record<string, unknown> = {}) => ({
+    familyId: 'f1',
+    id: sigId,
+    kind: 'sos',
+    pressedAt: Date.now() - 1000,
+    ...extra,
+  });
+  const ack = { familyId: 'f1', childUid: 'kid', signalId: sigId };
+  beforeEach(async () => {
+    await db
+      .doc('families/f1/members/mum')
+      .set({ role: 'parent', displayName: 'Mum', joinedAt: 1 });
+    await db.doc('families/f1/members/kid').set({ role: 'child', displayName: 'Mia', joinedAt: 1 });
+  });
+
+  it('refuses a caller who is not signed in', async () => {
+    await failsWith(fns.sendSignal.run(req(null, body())), 'unauthenticated');
+    await failsWith(fns.ackSignal.run(req(null, ack)), 'unauthenticated');
+    expect((await db.collection('families/f1/alerts').get()).empty).toBe(true);
+  });
+  it('a child sends: stored, accepted, no push without a parent phone', async () => {
+    const r = (await fns.sendSignal.run(req('anonymous', body(), 'kid'))) as Record<
+      string,
+      unknown
+    >;
+    expect(r).toMatchObject({
+      signalId: sigId,
+      status: 'accepted',
+      pushAttempted: false,
+      duplicate: false,
+    });
+    expect((await db.doc(`families/f1/members/kid/signals/${sigId}`).get()).get('kind')).toBe(
+      'sos',
+    );
+    expect((await db.doc(`families/f1/alerts/sig_kid_${sigId}`).get()).get('type')).toBe('sos');
+  });
+  it('the same id again is a duplicate and stores nothing new', async () => {
+    await fns.sendSignal.run(req('anonymous', body(), 'kid'));
+    const r = await fns.sendSignal.run(req('anonymous', body(), 'kid'));
+    expect(r).toMatchObject({ duplicate: true, status: 'accepted' });
+    expect((await db.collection('families/f1/alerts').get()).size).toBe(1);
+  });
+  it('a bad id, a bad kind and a reused id with another kind get the mapped error codes', async () => {
+    await failsWith(
+      fns.sendSignal.run(req('anonymous', body({ id: 'short' }), 'kid')),
+      'invalid-argument',
+    );
+    await failsWith(
+      fns.sendSignal.run(req('anonymous', body({ kind: 'help' }), 'kid')),
+      'invalid-argument',
+    );
+    await fns.sendSignal.run(req('anonymous', body({ kind: 'ok' }), 'kid'));
+    await failsWith(
+      fns.sendSignal.run(req('anonymous', body({ kind: 'sos' }), 'kid')),
+      'failed-precondition',
+    );
+  });
+  it('a parent and a stranger cannot send', async () => {
+    await failsWith(fns.sendSignal.run(req('password', body(), 'mum')), 'permission-denied');
+    await failsWith(fns.sendSignal.run(req('anonymous', body(), 'stranger')), 'permission-denied');
+    expect((await db.collection('families/f1/alerts').get()).empty).toBe(true);
+  });
+  it('a child cannot acknowledge; a parent can; a repeat changes nothing', async () => {
+    await fns.sendSignal.run(req('anonymous', body(), 'kid'));
+    await failsWith(fns.ackSignal.run(req('anonymous', ack, 'kid')), 'permission-denied');
+    const first = await fns.ackSignal.run(req('password', ack, 'mum'));
+    expect(first).toMatchObject({ status: 'acknowledged', changed: true });
+    const again = (await fns.ackSignal.run(req('password', ack, 'mum'))) as { ackAt: number };
+    expect(again).toMatchObject({ status: 'acknowledged', changed: false });
+    expect(again.ackAt).toBe((first as { ackAt: number }).ackAt);
+  });
+  it('acknowledging an unknown signal is not-found', async () => {
+    await failsWith(fns.ackSignal.run(req('password', ack, 'mum')), 'not-found');
   });
 });
