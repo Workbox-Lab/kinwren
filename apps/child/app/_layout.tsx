@@ -1,8 +1,12 @@
 import {
+  Button,
   EmptyState,
+  Screen,
+  forgetFamilyOnThisPhone,
   initFamilySession,
   initFirebase,
   runtimeConfigFromExpo,
+  useChildRoute,
   useDeviceTokenSync,
   useFamilySession,
   useMembershipGuard,
@@ -27,15 +31,53 @@ export default function RootLayout() {
     );
   }, []);
   useDeviceTokenSync();
-  // Shows a plain message after a parent removes this phone from the family.
-  const { message: removedMessage } = useMembershipGuard(useFamilySession());
-  if (removedMessage) {
-    return <EmptyState title="Removed from the family" body={removedMessage} />;
+  // Shows a plain message after a parent removes this phone. Only the member watch can cause it;
+  // a refused or failed callable (wrong code, App Check, offline) never reaches this handler.
+  const removed = useMembershipGuard(useFamilySession());
+  const route = useChildRoute(removed.message);
+
+  if (route === 'loading') {
+    return (
+      <Screen>
+        <EmptyState title="Loading" body="Starting Kinwren." />
+      </Screen>
+    );
   }
+  if (route === 'removed') {
+    // dismiss clears the message. The guard already cleared the saved id and signed out, so the
+    // route becomes 'unpaired' and the code screen opens, with no app restart.
+    return (
+      <Screen>
+        <EmptyState title="Removed from the family" body={removed.message ?? ''} />
+        <Button label="Enter a new code" onPress={removed.dismiss} />
+      </Screen>
+    );
+  }
+  if (route === 'signed-out') {
+    return (
+      <Screen>
+        <EmptyState
+          title="Signed out"
+          body="This phone is no longer signed in to Kinwren, so it cannot share anything. Sharing is stopped. Ask a parent for a new code to join again."
+        />
+        <Button label="Enter a new code" onPress={() => void forgetFamilyOnThisPhone()} />
+      </Screen>
+    );
+  }
+  // Route gating lives here, not in a redirect: a screen whose guard is false cannot be opened,
+  // also by the back button or a deep link.
   return (
     <>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false }} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Protected guard={route === 'unpaired'}>
+          <Stack.Screen name="pair" />
+        </Stack.Protected>
+        <Stack.Protected guard={route === 'paired'}>
+          <Stack.Screen name="index" />
+          <Stack.Screen name="(tabs)" />
+        </Stack.Protected>
+      </Stack>
     </>
   );
 }
