@@ -454,7 +454,7 @@ describe('removeMember', () => {
     const result = await removeMember(db, 'mum', { familyId: 'f1', memberUid: 'k1' });
     expect(result).toEqual({
       removed: true,
-      deleted: { alerts: 1, pairingCodes: 0, deviceTokens: 2, familyPointers: 0 },
+      deleted: { alerts: 1, signals: 0, pairingCodes: 0, deviceTokens: 2, familyPointers: 0 },
     });
     for (const path of [
       'families/f1/members/k1',

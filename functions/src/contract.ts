@@ -18,6 +18,8 @@ export const CALLABLES = {
   reportLocation: 'reportLocation',
   savePlace: 'savePlace',
   deletePlace: 'deletePlace',
+  sendSignal: 'sendSignal',
+  ackSignal: 'ackSignal',
 } as const;
 
 /** Top-level collections that only Cloud Functions touch. Rules deny every client access. */
@@ -99,6 +101,47 @@ export const TRANSITION = {
 
 /** Place alerts are deleted by the Firestore TTL policy (field expireAt). */
 export const ALERT_RETAIN_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Kinds of child signal. `ok` is stored and shown to parents but never pushed. */
+export const SIGNAL_KINDS = ['sos', 'ok', 'pickup'] as const;
+export type SignalKind = (typeof SIGNAL_KINDS)[number];
+
+/** Status of one signal. `cancelled`: the child said "I'm safe" before any parent acknowledged. */
+export const SIGNAL_STATUSES = ['accepted', 'acknowledged', 'cancelled'] as const;
+export type SignalStatus = (typeof SIGNAL_STATUSES)[number];
+
+/**
+ * families/{f}/alerts/{id}.type. A document with no type is a place alert (written before Round 4).
+ */
+export const ALERT_TYPES = ['place', 'sos', 'pickup', 'ok'] as const;
+export type AlertType = (typeof ALERT_TYPES)[number];
+
+/** families/{f}/members/{childUid}/signals/{signalId}: status the child and parents can read. */
+export const SIGNALS_COLLECTION = 'signals';
+
+/** Mirrored in packages/shared/src/schema.ts (contract.test.ts). */
+export const SIGNAL = {
+  /** The phone makes up the id (idempotency key). Letters, digits, _ and - only. */
+  idMinLength: 16,
+  idMaxLength: 64,
+  /** New signals of one kind per child per window. A repeat of a known id is not counted. */
+  limitWindowMs: 60 * 60 * 1000,
+  sosPerWindow: 5,
+  pickupPerWindow: 5,
+  okPerWindow: 20,
+  /** Child app (4b): hold the SOS button this long to arm it, then a local cancel window. */
+  holdMs: 2000,
+  cancelWindowMs: 5000,
+  /** An SOS or pick-up nobody has acknowledged after this long is shown as not acknowledged. */
+  unacknowledgedAfterMs: 5 * 60 * 1000,
+  /** Retention (Firestore TTL, field expireAt). SOS and pick-up follow ALERT_RETAIN_MS. */
+  sosRetainMs: 30 * 24 * 60 * 60 * 1000,
+  checkInRetainMs: 7 * 24 * 60 * 60 * 1000,
+  /** FCM time to live. A late push for an old SOS is worse than none. The stored alert remains. */
+  pushTtlMs: 60 * 60 * 1000,
+  /** Android notification channel for SOS and pick-up. Importance is fixed once created: bump the version to change it. */
+  channelId: 'sos_v1',
+} as const;
 
 /** Mirror of CapabilityId in packages/shared/src/capabilities.ts. */
 export const CAPABILITY_IDS = [

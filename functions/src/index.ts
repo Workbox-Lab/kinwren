@@ -12,6 +12,7 @@ import {
   redeemPairingCode as redeemPairingCodeLogic,
 } from './pairing';
 import { deletePlace as deletePlaceLogic, savePlace as savePlaceLogic } from './places';
+import { ackSignal as ackSignalLogic, sendSignal as sendSignalLogic } from './signals';
 
 initializeApp();
 
@@ -90,4 +91,20 @@ export const savePlace = onCall(CALLABLE_OPTIONS, (request) =>
 /** A parent deletes a place. */
 export const deletePlace = onCall(CALLABLE_OPTIONS, (request) =>
   guard(() => deletePlaceLogic(getFirestore(), uidOf(request), request.data)),
+);
+
+/**
+ * A child phone sends SOS, I'm OK or Pick me up. Idempotent by the phone-made id, rate limited
+ * per child and kind, stored before it is pushed. The reply says only whether FCM accepted a
+ * push for a parent phone, never how many phones there are.
+ */
+export const sendSignal = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(() =>
+    sendSignalLogic(getFirestore(), getMessaging(), uidOf(request), request.data, Date.now()),
+  ),
+);
+
+/** A parent acknowledges an SOS or pick-up. The first acknowledgement wins. */
+export const ackSignal = onCall(CALLABLE_OPTIONS, (request) =>
+  guard(() => ackSignalLogic(getFirestore(), uidOf(request), request.data, Date.now())),
 );

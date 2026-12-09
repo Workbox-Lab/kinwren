@@ -4,17 +4,21 @@
 //                                                  google-services.json and checks the manifest
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import {
   checkChildLocationConfig,
   checkParentHasNoLocation,
+  checkSosChannel,
   checkPermissions,
   findTrackedSecrets,
   parseManifestPermissions,
 } from './android-policy.mjs';
 
 const root = resolve(import.meta.dirname, '..');
+const require = createRequire(import.meta.url);
+const SOS_CHANNEL_ID = require(join(root, 'apps/parent/plugins/withSosChannel.js')).CHANNEL_ID;
 const prebuild = process.argv.includes('--prebuild');
 const apps = { parent: 'org.workboxlab.kinwren.parent', child: 'org.workboxlab.kinwren.child' };
 const failures = [];
@@ -81,6 +85,13 @@ try {
         const requested = parseManifestPermissions(readFileSync(manifest, 'utf8'));
         console.log(`${name} manifest permissions: ${requested.join(', ') || '(none)'}`);
         for (const p of checkPermissions(requested, name)) fail(`${name} manifest: ${p}`);
+      }
+      if (name === 'parent') {
+        const main = join(dir, 'android/app/src/main/java', ...id.split('.'), 'MainApplication.kt');
+        if (!existsSync(main)) fail('parent: prebuild produced no MainApplication.kt');
+        else
+          for (const p of checkSosChannel(readFileSync(main, 'utf8'), SOS_CHANNEL_ID))
+            fail(`parent: ${p}`);
       }
       if (name === 'child') {
         // The service type is declared by the expo-location library manifest and merged by Gradle,

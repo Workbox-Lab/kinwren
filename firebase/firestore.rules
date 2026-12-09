@@ -7,8 +7,9 @@ rules_version = '2';
 //  - Nothing here allows deleting or editing another person's data.
 //  - users/{uid}/families/{familyId} (recovery pointer) is owner-read and function-written.
 //  - pairingCodes and rateLimits are used by Cloud Functions only; the catch-all deny covers them.
-//  - Location, places and place alerts are written by Cloud Functions only (reportLocation,
-//    savePlace, deletePlace), because rules cannot count writes or compare a fix with a place.
+//  - Location, places, alerts and signals are written by Cloud Functions only (reportLocation,
+//    savePlace, deletePlace, sendSignal, ackSignal), because rules cannot count writes, compare a
+//    fix with a place or dedupe a repeated signal.
 //    The members/{uid}/internal tracking state is not readable by any client.
 //  - Child-written data is bounded: allow-listed keys, size limits and server-time checks.
 service cloud.firestore {
@@ -92,6 +93,14 @@ service cloud.firestore {
           allow write: if false;
         }
 
+        // Status of the SOS, pick-up and I'm OK signals this child sent: accepted, acknowledged or
+        // cancelled, with times. No coordinates and no parent identity. The child and parents read
+        // it; only the sendSignal and ackSignal functions write it, so nothing can be forged.
+        match /signals/{signalId} {
+          allow read: if isParent(familyId) || isChildOf(familyId, uid);
+          allow write: if false;
+        }
+
         // Detailed activity: parent-only reads. Written by the child device; no edits.
         match /activity/{eventId} {
           allow read: if isParent(familyId);
@@ -114,7 +123,8 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Arrive and leave alerts. Parents only, like other detailed activity. Functions write them.
+    // Parent alerts: arrive and leave (no `type`), SOS, pick-up and I'm OK. Parents only, like other
+    // detailed activity. Functions write them (reportLocation, sendSignal, ackSignal).
     match /families/{familyId}/alerts/{alertId} {
       allow read: if isParent(familyId);
       allow write: if false;

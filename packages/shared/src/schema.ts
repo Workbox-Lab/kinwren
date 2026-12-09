@@ -42,6 +42,9 @@ export const paths = {
     `families/${familyId}/members/${childUid}/location/latest`,
   places: (familyId: string) => `families/${familyId}/places`,
   alerts: (familyId: string) => `families/${familyId}/alerts`,
+  /** Status of the signals one child sent. The child and parents read; functions write. */
+  signals: (familyId: string, childUid: string) =>
+    `families/${familyId}/members/${childUid}/signals`,
   device: (uid: string, deviceId: string) => `users/${uid}/devices/${deviceId}`,
   /** Recovery pointers: one doc per family this parent account belongs to. Functions write them. */
   userFamilies: (uid: string) => `users/${uid}/families`,
@@ -56,6 +59,8 @@ export const CALLABLES = {
   reportLocation: 'reportLocation',
   savePlace: 'savePlace',
   deletePlace: 'deletePlace',
+  sendSignal: 'sendSignal',
+  ackSignal: 'ackSignal',
 } as const;
 
 /** Name of the callable Cloud Function that creates a family. */
@@ -96,7 +101,13 @@ export interface RemoveMemberRequest {
 }
 export interface RemoveMemberResponse {
   removed: boolean;
-  deleted: { alerts: number; pairingCodes: number; deviceTokens: number; familyPointers: number };
+  deleted: {
+    alerts: number;
+    signals: number;
+    pairingCodes: number;
+    deviceTokens: number;
+    familyPointers: number;
+  };
 }
 
 /** One position from a child phone. `speed` is metres per second, `battery` is percent. */
@@ -177,6 +188,100 @@ export interface PlaceAlertDoc {
   createdAt: number;
   /** The phone reported this long after it happened. */
   late: boolean;
+}
+
+/** Mirrored in functions/src/contract.ts (contract.test.ts). */
+export const SIGNAL_KINDS: readonly SignalKind[] = ['sos', 'ok', 'pickup'];
+export type SignalKind = 'sos' | 'ok' | 'pickup';
+export const SIGNAL_STATUSES: readonly SignalStatus[] = ['accepted', 'acknowledged', 'cancelled'];
+export type SignalStatus = 'accepted' | 'acknowledged' | 'cancelled';
+export const ALERT_TYPES: readonly AlertType[] = ['place', 'sos', 'pickup', 'ok'];
+/** A families/{f}/alerts document with no `type` is a place alert. */
+export type AlertType = 'place' | 'sos' | 'pickup' | 'ok';
+
+/** Mirrored in functions/src/contract.ts (contract.test.ts). */
+export const SIGNAL = {
+  idMinLength: 16,
+  idMaxLength: 64,
+  limitWindowMs: 60 * 60 * 1000,
+  sosPerWindow: 5,
+  pickupPerWindow: 5,
+  okPerWindow: 20,
+  holdMs: 2000,
+  cancelWindowMs: 5000,
+  unacknowledgedAfterMs: 5 * 60 * 1000,
+  sosRetainMs: 30 * 24 * 60 * 60 * 1000,
+  checkInRetainMs: 7 * 24 * 60 * 60 * 1000,
+  pushTtlMs: 60 * 60 * 1000,
+  channelId: 'sos_v1',
+} as const;
+
+/** families/{f}/members/{childUid}/signals/{signalId}. No coordinates, no parent identity. */
+export interface SignalDoc {
+  kind: SignalKind;
+  status: SignalStatus;
+  /** Phone clock when the child pressed (checked against server time). */
+  pressedAt: number;
+  /** Server clock when the function stored it. */
+  receivedAt: number;
+  /** When "a parent" acknowledged, or null. */
+  ackAt: number | null;
+  /** When the child said "I'm safe" after sending, or null. */
+  safeAt: number | null;
+  /** True when FCM accepted the push for at least one parent phone. Not "a parent saw it". */
+  pushAttempted: boolean;
+}
+
+export interface SendSignalRequest {
+  familyId: string;
+  /** Made up by the phone: the same id is the same signal, so a retry never sends twice. */
+  id: string;
+  kind: SignalKind;
+  /** Phone clock, milliseconds, when the button was pressed. */
+  pressedAt: number;
+  /** Only with kind `ok`: the SOS or pick-up this "I'm safe" follows. */
+  resolvesId?: string;
+}
+export interface SendSignalResponse {
+  signalId: string;
+  status: SignalStatus;
+  receivedAt: number;
+  pushAttempted: boolean;
+  /** True when this id was already stored and nothing new was sent. */
+  duplicate: boolean;
+}
+export interface AckSignalRequest {
+  familyId: string;
+  childUid: string;
+  signalId: string;
+}
+export interface AckSignalResponse {
+  status: SignalStatus;
+  ackAt: number | null;
+  /** False when it was already acknowledged (or cancelled): nothing changed. */
+  changed: boolean;
+}
+
+/** families/{f}/alerts/{id} for an SOS, pick-up or "I'm OK". Parents read; functions write. */
+export interface SignalAlertDoc {
+  type: Exclude<AlertType, 'place'>;
+  childUid: string;
+  childName: string;
+  signalId: string;
+  /** Press time, so the feed sorts by `at` like place alerts. */
+  at: number;
+  createdAt: number;
+  status: SignalStatus;
+  ackAt: number | null;
+  safeAt: number | null;
+  /** SOS only. `none`: no stored position. */
+  locationState: 'fix' | 'none' | null;
+  /** What the phone said about location sharing when the SOS arrived. */
+  sharing: CapabilityState | null;
+  /** The stored position at that time, copied by the server. Age is at press time. */
+  fix: { lat: number; lng: number; accuracy: number; ts: number; ageAtPressMs: number } | null;
+  /** Which parent acknowledged. Parent-only: never copied to the child-readable SignalDoc. */
+  ackBy?: string;
 }
 
 /** Mirrored in functions/src/contract.ts (contract.test.ts). */

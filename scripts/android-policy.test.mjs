@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_PERMISSIONS,
@@ -5,6 +6,7 @@ import {
   CHILD_LOCATION,
   checkChildLocationConfig,
   checkParentHasNoLocation,
+  checkSosChannel,
   checkPermissions,
   findTrackedSecrets,
   parseManifestPermissions,
@@ -140,5 +142,39 @@ describe('child location configuration (disclosure basics)', () => {
     expect(checkParentHasNoLocation({ plugins: ['expo-router'] })).toEqual([]);
     expect(checkParentHasNoLocation({ plugins: [['expo-location', {}]] })).toHaveLength(1);
     expect(checkParentHasNoLocation({ plugins: ['expo-task-manager'] })).toHaveLength(1);
+  });
+});
+
+describe('SOS notification channel (parent app)', () => {
+  const require = createRequire(import.meta.url);
+  const plugin = require('../apps/parent/plugins/withSosChannel.js');
+  const main = `class MainApplication : Application(), ReactApplication {
+  override fun onCreate() {
+    super.onCreate()
+    loadReactNative(this)
+  }
+
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+  }
+}
+`;
+  it('the plugin adds the channel once, before onConfigurationChanged, with high importance', () => {
+    const out = plugin.addChannel(main);
+    expect(out).toContain('createKinwrenAlertChannel()\n    loadReactNative');
+    expect(out).toContain(`"${plugin.CHANNEL_ID}"`);
+    expect(out).toContain('IMPORTANCE_HIGH');
+    expect(out.indexOf('private fun createKinwrenAlertChannel')).toBeLessThan(
+      out.indexOf('override fun onConfigurationChanged'),
+    );
+    expect(plugin.addChannel(out)).toBe(out); // running again changes nothing
+    expect(checkSosChannel(out, plugin.CHANNEL_ID)).toEqual([]);
+  });
+  it('fails loudly when MainApplication has an unexpected shape', () => {
+    expect(() => plugin.addChannel('class Other')).toThrow(/unexpected shape/);
+  });
+  it('the check names a missing channel or a low importance', () => {
+    expect(checkSosChannel(main, 'sos_v1')).toHaveLength(2);
+    expect(checkSosChannel('"sos_v1" IMPORTANCE_DEFAULT', 'sos_v1')).toHaveLength(1);
   });
 });
