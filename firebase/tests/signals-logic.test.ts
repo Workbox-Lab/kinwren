@@ -566,3 +566,179 @@ describe('removeMember cleans up signals and a child\u2019s SOS alerts', () => {
     expect((await db.collection('families/f1/members/kid2/signals').get()).size).toBe(1);
   });
 });
+
+describe('sendSignal: retry of a stored SOS or pick-up that was never pushed', () => {
+  const noPhones = async () => {
+    for (const p of ['mum/devices/d1', 'mum2/devices/d2']) await db.doc(`users/${p}`).delete();
+  };
+  const phone = () => db.doc('users/mum/devices/d1').set({ fcmToken: 'tok-mum-1', updatedAt: 1 });
+
+  it('pushes on the retry once a parent phone exists, updates the flag, and adds no record or attempt', async () => {
+    await noPhones();
+    const id = newId();
+    const first = await send(fake(), 'kid', { id });
+    expect(first.pushAttempted).toBe(false);
+    await phone();
+    const m = fake();
+    const retry = await send(m, 'kid', { id }, NOW + 2 * MIN, 'f1');
+    expect(retry).toMatchObject({ duplicate: true, status: 'accepted', pushAttempted: true });
+    expect(m.sent).toHaveLength(1);
+    expect(m.sent[0]!.tokens).toEqual(['tok-mum-1']);
+    expect(m.sent[0]!.data).toMatchObject({ type: 'sos', signalId: id, alertId: `sig_kid_${id}` });
+    expect((await signalOf('kid', id))!.pushAttempted).toBe(true);
+    expect(await alertCount()).toBe(1);
+    // Once the flag is true a further retry sends nothing.
+    const again = fake();
+    expect((await send(again, 'kid', { id }, NOW + 3 * MIN)).pushAttempted).toBe(true);
+    expect(again.sent).toHaveLength(0);
+    // The retries used no attempt: four more new SOS still fit in the limit of five.
+    for (let i = 0; i < SIGNAL.sosPerWindow - 1; i++) await send(fake(), 'kid', {}, NOW + 3 * MIN);
+    await rejects(send(fake(), 'kid', {}, NOW + 3 * MIN), 'resource-exhausted');
+  });
+
+  it('finishes a push the first call never made (the sender threw), for pick-up too', async () => {
+    const broken: MessagingLike = { sendEachForMulticast: () => Promise.reject(new Error('down')) };
+    const sos = newId();
+    const pick = newId();
+    await send(broken, 'kid', { id: sos });
+    await send(broken, 'kid', { id: pick, kind: 'pickup' });
+    const m = fake();
+    expect((await send(m, 'kid', { id: sos })).pushAttempted).toBe(true);
+    expect((await send(m, 'kid', { id: pick, kind: 'pickup' })).pushAttempted).toBe(true);
+    expect(m.sent.map((x) => x.data.type)).toEqual(['sos', 'pickup']);
+    expect(m.sent[0]!.android).toMatchObject({
+      priority: 'high',
+      ttl: SIGNAL.pushTtlMs,
+      notification: { channelId: SIGNAL.channelId },
+    });
+  });
+
+  it('a retry whose push fails or has no phone stays false, and a later retry tries again', async () => {
+    await noPhones();
+    const id = newId();
+    await send(fake(), 'kid', { id });
+    const none = fake();
+    expect((await send(none, 'kid', { id })).pushAttempted).toBe(false);
+    expect(none.sent).toHaveLength(0); // zero tokens: nothing to send
+    await phone();
+    const failing = fake({ 'tok-mum-1': 'messaging/internal-error' });
+    expect((await send(failing, 'kid', { id })).pushAttempted).toBe(false);
+    expect(failing.sent).toHaveLength(1);
+    expect((await signalOf('kid', id))!.pushAttempted).toBe(false);
+    const ok = fake();
+    expect((await send(ok, 'kid', { id })).pushAttempted).toBe(true);
+  });
+
+  it('does not push after the push ttl (the stored alert remains); one millisecond earlier it does', async () => {
+    await noPhones();
+    const id = newId();
+    await send(fake(), 'kid', { id });
+    await phone();
+    const late = fake();
+    const r = await send(late, 'kid', { id }, NOW + SIGNAL.pushTtlMs);
+    expect(r).toMatchObject({ duplicate: true, pushAttempted: false });
+    expect(late.sent).toHaveLength(0);
+    expect(await alertOf('kid', id)).toBeDefined();
+    const edge = fake();
+    const r2 = await send(edge, 'kid', { id }, NOW + SIGNAL.pushTtlMs - 1);
+    expect(r2.pushAttempted).toBe(true);
+    expect(edge.sent).toHaveLength(1);
+  });
+
+  it('does not push for an acknowledged or cancelled signal, or an I\u2019m OK', async () => {
+    await noPhones();
+    const acked = newId();
+    const safe = newId();
+    const ok = newId();
+    await send(fake(), 'kid', { id: acked });
+    await send(fake(), 'kid', { id: safe });
+    await send(fake(), 'kid', { id: ok, kind: 'ok' });
+    await ackSignal(db, 'mum', { familyId: 'f1', childUid: 'kid', signalId: acked }, NOW + MIN);
+    await send(fake(), 'kid', { kind: 'ok', resolvesId: safe }, NOW + MIN);
+    await phone();
+    const m = fake();
+    expect(await send(m, 'kid', { id: acked }, NOW + 2 * MIN)).toMatchObject({
+      status: 'acknowledged',
+      pushAttempted: false,
+    });
+    expect(await send(m, 'kid', { id: safe }, NOW + 2 * MIN)).toMatchObject({
+      status: 'cancelled',
+      pushAttempted: false,
+    });
+    expect(await send(m, 'kid', { id: ok, kind: 'ok' }, NOW + 2 * MIN)).toMatchObject({
+      pushAttempted: false,
+    });
+    expect(m.sent).toHaveLength(0);
+  });
+
+  it('a removed child cannot trigger a push by retrying', async () => {
+    await noPhones();
+    const id = newId();
+    await send(fake(), 'kid', { id });
+    await phone();
+    await db.doc('families/f1/members/kid').delete();
+    const m = fake();
+    await rejects(send(m, 'kid', { id }), 'permission-denied');
+    expect(m.sent).toHaveLength(0);
+  });
+});
+
+describe('sendSignal: one id is one kind', () => {
+  it('reusing an I\u2019m OK id for an SOS fails and creates no alert, record or attempt', async () => {
+    const id = newId();
+    await send(fake(), 'kid', { id, kind: 'ok' });
+    const m = fake();
+    await rejects(send(m, 'kid', { id, kind: 'sos' }), 'failed-precondition');
+    await rejects(send(m, 'kid', { id, kind: 'pickup' }), 'failed-precondition');
+    expect(m.sent).toHaveLength(0);
+    expect((await signalOf('kid', id))!.kind).toBe('ok');
+    expect(await alertOf('kid', id)).toBeDefined(); // the I'm OK alert only
+    expect(await alertCount()).toBe(1);
+    expect((await alertOf('kid', id))!.type).toBe('ok');
+    expect((await db.doc(`rateLimits/sig:f1:kid:sos`).get()).exists).toBe(false);
+  });
+  it('the same id with the same kind is still an ordinary repeat', async () => {
+    const id = newId();
+    await send(fake(), 'kid', { id, kind: 'pickup' });
+    expect(await send(fake(), 'kid', { id, kind: 'pickup' })).toMatchObject({ duplicate: true });
+  });
+});
+
+describe('sendSignal: removal between the first check and the transaction', () => {
+  /** A db whose Nth runTransaction is preceded by removing the child (consume is the first). */
+  const removedBeforeSignalTransaction = (): Firestore => {
+    let calls = 0;
+    return new Proxy(db, {
+      get(target, prop) {
+        if (prop === 'runTransaction') {
+          return async (...args: Parameters<Firestore['runTransaction']>) => {
+            if (++calls === 2) await db.doc('families/f1/members/kid').delete();
+            return target.runTransaction(...args);
+          };
+        }
+        const value = Reflect.get(target, prop, target) as unknown;
+        return typeof value === 'function' ? value.bind(target) : value;
+      },
+    });
+  };
+
+  it('denies, leaves no signal or alert, sends nothing and refunds the attempt', async () => {
+    const m = fake();
+    const id = newId();
+    await rejects(
+      sendSignal(
+        removedBeforeSignalTransaction(),
+        m,
+        'kid',
+        { familyId: 'f1', id, kind: 'sos', pressedAt: NOW - MIN },
+        NOW,
+      ),
+      'permission-denied',
+    );
+    expect(await signalOf('kid', id)).toBeUndefined();
+    expect(await alertCount()).toBe(0);
+    expect(m.sent).toHaveLength(0);
+    const limiter = (await db.doc('rateLimits/sig:f1:kid:sos').get()).data();
+    expect(limiter?.count).toBe(0); // consumed, then given back
+  });
+});
