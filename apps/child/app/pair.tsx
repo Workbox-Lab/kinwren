@@ -31,7 +31,10 @@ export default function PairScreen() {
     setError(null);
     const result = await submitPairing(
       { displayName, code },
-      { redeem: redeemPairingCode, saveFamilyId: setFamilySession },
+      {
+        redeem: redeemPairingCode,
+        saveFamilyId: (id) => setFamilySession(id, { saveFirst: true }),
+      },
     );
     setBusy(false);
     if (result.ok) setCode('');

@@ -12,6 +12,7 @@ import {
   validateChildEntry,
 } from './childSession';
 import { createFamilyStore } from './familyStore';
+import type { FamilyStorage } from './membership';
 import { DISCLOSURE } from './locationSharing';
 import { handleMembershipLost } from './membership';
 
@@ -107,7 +108,9 @@ describe('notice', () => {
   it('says what is shared, the notification, the only stop, and to trust the giver', () => {
     expect(text).toMatch(/where this phone is/);
     expect(text).toMatch(/notification/);
-    expect(text).toMatch(/only when a parent removes this phone/);
+    expect(text).toMatch(/parent can stop sharing by removing this phone/);
+    expect(text).toMatch(/stop it in Android settings, and your parents will see that it is off/);
+    expect(text).toMatch(/does not listen, record audio or video, or take screenshots/);
     expect(text).toMatch(/know and trust the person who gave you this code/);
   });
   it('agrees with DISCLOSURE and claims no pause', () => {
@@ -115,6 +118,12 @@ describe('notice', () => {
     expect(disclosure).toMatch(/no pause button/);
     expect(disclosure).toMatch(/removing this phone from the family/);
     expect(text).toMatch(/no pause button/);
+    // F1: sharing can also be stopped outside Kinwren, so "only a parent" is false.
+    expect(text).not.toMatch(/only when a parent|only a parent|stops only|only a parent can/i);
+    expect(disclosure).toMatch(
+      /turn off location or notifications for Kinwren in Android settings/,
+    );
+    expect(disclosure).toMatch(/does not listen, record audio or video, or take screenshots/);
     expect(text).not.toMatch(/parent can pause|parents can pause|pause (it|sharing) from/i);
   });
 });
@@ -201,5 +210,47 @@ describe('removed, then a new code in the same session', () => {
     expect(r.ok).toBe(true);
     expect(saved.id).toBe('new');
     expect(childRoute({ ...base, user, familyId: store.get() })).toBe('paired');
+  });
+});
+
+describe('a failed save of the family id (review F2)', () => {
+  const form = { displayName: 'Sam', code: 'abcde-fghjk' };
+  const failing: FamilyStorage = {
+    get: async () => null,
+    set: async () => {
+      throw new Error('disk full');
+    },
+    remove: async () => {},
+  };
+  it('keeps the phone unpaired and reports the failure', async () => {
+    const store = createFamilyStore(failing);
+    await store.init();
+    const r = await submitPairing(form, {
+      redeem: async () => ({ familyId: 'fam' }),
+      saveFamilyId: (id) => store.set(id, { saveFirst: true }),
+    });
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.message).toMatch(/not paired/);
+    expect(store.get()).toBeNull();
+    expect(childRoute({ ...base, user: anon, familyId: store.get() })).toBe('unpaired');
+  });
+  it('still publishes null first, so removal stops sharing when the delete fails', async () => {
+    const saved = { id: 'fam' as string | null };
+    const store = createFamilyStore({
+      get: async () => saved.id,
+      set: async () => {},
+      remove: async () => {
+        throw new Error('delete failed');
+      },
+    });
+    await store.init();
+    await store.set(null, { saveFirst: true }).catch(() => {});
+    expect(store.get()).toBeNull();
+  });
+  it('default set keeps publish-first for the parent app', async () => {
+    const store = createFamilyStore(failing);
+    await store.init();
+    await store.set('fam').catch(() => {});
+    expect(store.get()).toBe('fam');
   });
 });

@@ -8,7 +8,13 @@ export interface FamilyStore {
   /** Loads the saved id (null when none) and registers the cleaner the lost handler runs. */
   init: () => Promise<string | null>;
   get: () => string | null;
-  set: (familyId: string | null) => Promise<void>;
+  /**
+   * Sets the id. By default it is published first and then saved (the parent app relies on this:
+   * the id is also kept on the server). With `{ saveFirst: true }` a non-null id is saved first and
+   * published only when the save worked, so a failed save throws and leaves the old state. Null
+   * is always published first, so a removal stops sharing even when the delete fails.
+   */
+  set: (familyId: string | null, options?: { saveFirst?: boolean }) => Promise<void>;
   subscribe: (listener: () => void) => () => void;
 }
 
@@ -26,7 +32,12 @@ export function createFamilyStore(storage: FamilyStorage): FamilyStore {
       return current;
     },
     get: () => current,
-    async set(familyId) {
+    async set(familyId, options) {
+      if (familyId && options?.saveFirst) {
+        await storage.set(familyId);
+        publish(familyId);
+        return;
+      }
       publish(familyId);
       if (familyId) await storage.set(familyId);
       else await storage.remove();

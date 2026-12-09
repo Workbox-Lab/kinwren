@@ -15,7 +15,8 @@ export const PAIRING_NOTICE = {
   lines: [
     'Joining lets the parents in this family see where this phone is, how fast it is moving and its battery level. They can see this even when the app is closed. Only your family sees it. Only the latest position is kept.',
     'Android shows a notification the whole time sharing is on.',
-    'There is no pause button. Sharing stops only when a parent removes this phone from the family.',
+    'There is no pause button in Kinwren. A parent can stop sharing by removing this phone from the family. You can also stop it in Android settings, and your parents will see that it is off.',
+    'Kinwren does not listen, record audio or video, or take screenshots.',
     'Only continue if you know and trust the person who gave you this code.',
   ],
   accept: 'I understand, continue',
@@ -102,7 +103,7 @@ export async function submitPairing(
     // The server has the member. Without the id this phone cannot use it: residual risk, see TEST-PLAN.
     return {
       ok: false,
-      message: `The code worked but this phone could not save it. ${PAIRING_LOST_RESULT_HELP}`,
+      message: `The code worked but this phone could not save it, so it is not paired. ${PAIRING_LOST_RESULT_HELP}`,
     };
   }
   return { ok: true, familyId };
