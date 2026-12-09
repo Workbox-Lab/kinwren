@@ -161,6 +161,16 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 
 **Error text.** `friendlyError` maps Auth and callable codes to fixed text. A wrong password and an unknown email give the same message. A password-reset request for an unknown email looks the same as a known one. Raw server text is never shown.
 
-**Not changed.** `useMonitoringState` still returns `account: 'on'` and the SOS lines; Round 3b changes the account line when the child screens exist. No Android permissions were added.
+**Not changed.** `useMonitoringState` still returned `account: 'on'` in this round; Round 3b changed it (decision 22). No Android permissions were added.
 
 **Not proven.** Nothing here ran on a device. The wrapper tests use the function's `run` method with the Firestore emulator: App Check, token verification and the deployed region are not covered.
+
+## 22. Child entry and states (Round 3b)
+
+**Routes.** The child root layout gates screens with `Stack.Protected` from one pure function, `childRoute`: loading, unpaired (notice and code entry), paired (tabs), removed (message and "Enter a new code") and signed-out (saved family id but no sign-in; "Enter a new code" clears local family state with the same clearing path as removal). `index.tsx` stays a redirect inside the paired group only.
+
+**Account line.** `useMonitoringState` derives `account` with `accountCapability`: on only when signed in and a family id is saved. The SOS and check-in lines are unchanged and belong to the SOS round. The tabs, including SOS, are unreachable while unpaired.
+
+**Errors.** `not-found` gives one message for wrong, used and expired codes. `resource-exhausted` gives a 15-minute wait message. Any other failure (offline, App Check, permission, unknown) never calls the code wrong and says a parent can check the list and make a new code. A callable failure never runs the removed handler (#20).
+
+**Residual, not built.** A redeem can succeed on the server and be lost before the id is saved. Uninstall loses the anonymous sign-in and leaves a member that never reports. Only a parent removing that member and making a new code fixes it. Unpaired anonymous accounts keep a token record. App Check is not proven by any local test.

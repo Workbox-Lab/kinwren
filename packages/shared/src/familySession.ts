@@ -28,8 +28,8 @@ export function useFamilySessionLoaded(): boolean {
   );
 }
 
-export const setFamilySession = (familyId: string | null) =>
-  store?.set(familyId) ?? Promise.resolve();
+export const setFamilySession = (familyId: string | null, options?: { saveFirst?: boolean }) =>
+  store?.set(familyId, options) ?? Promise.resolve();
 
 export function useFamilySession(): string | null {
   return useSyncExternalStore(

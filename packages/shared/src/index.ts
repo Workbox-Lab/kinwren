@@ -16,3 +16,5 @@ export * from './authErrors';
 export * from './parentSession';
 export * from './useParentSession';
 export * from './signOutGate';
+export * from './childSession';
+export * from './useChildSession';
