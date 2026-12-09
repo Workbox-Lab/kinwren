@@ -147,7 +147,37 @@ export async function sendSignal(
     throw new FlowError('permission-denied', 'Only a child in this family can send this.');
   }
   const before = await signalRef.get();
-  if (before.exists) return existingResult(id, before);
+  if (before.exists) {
+    // The same id with another kind is a client bug: say so instead of "success" for a record
+    // that is not the one the caller meant, and create nothing.
+    if (before.get('kind') !== kind) {
+      throw new FlowError(
+        'failed-precondition',
+        'This signal id was already used for something else.',
+      );
+    }
+    const existing = existingResult(id, before);
+    // Retry of a stored SOS or pick-up that was never pushed (the first call died between the
+    // commit and FCM, or no parent phone was registered yet): push it now, inside the push ttl.
+    if (
+      kind !== 'ok' &&
+      before.get('status') === 'accepted' &&
+      before.get('pushAttempted') !== true &&
+      now - (before.get('receivedAt') as number) < SIGNAL.pushTtlMs
+    ) {
+      existing.pushAttempted = await pushSignal(db, messaging, {
+        familyId,
+        childUid: callerUid,
+        childName: String(member.get('displayName')),
+        kind,
+        signalId: id,
+        pressedAt: before.get('pressedAt') as number,
+        now,
+        signalRef,
+      });
+    }
+    return existing;
+  }
 
   const pressedAt = input.pressedAt;
   if (
@@ -255,28 +285,56 @@ export async function sendSignal(
     return existingResult(id, outcome.snap);
   }
 
-  let pushAttempted = false;
-  if (kind !== 'ok') {
-    const text = signalText(kind, outcome.name, pressedAt, now);
-    const result = await pushToParents(db, messaging, familyId, {
-      ...text,
-      data: {
-        type: kind,
-        familyId,
-        alertId: alertRef.id,
-        signalId: id,
-        childUid: callerUid,
-        at: String(pressedAt),
-      },
-      channelId: SIGNAL.channelId,
-      ttlMs: SIGNAL.pushTtlMs,
-    });
-    // FCM accepting a push for at least one phone. Not "a parent saw it". The child learns
-    // only this boolean, never how many parent phones exist.
-    pushAttempted = result.sent > 0;
-    if (pushAttempted) await signalRef.update({ pushAttempted }).catch(console.error);
-  }
+  const pushAttempted =
+    kind !== 'ok' &&
+    (await pushSignal(db, messaging, {
+      familyId,
+      childUid: callerUid,
+      childName: outcome.name,
+      kind,
+      signalId: id,
+      pressedAt,
+      now,
+      signalRef,
+    }));
   return { signalId: id, status: 'accepted', receivedAt: now, pushAttempted, duplicate: false };
+}
+
+interface PushJob {
+  familyId: string;
+  childUid: string;
+  childName: string;
+  kind: Exclude<SignalKind, 'ok'>;
+  signalId: string;
+  pressedAt: number;
+  now: number;
+  signalRef: FirebaseFirestore.DocumentReference;
+}
+
+/**
+ * Pushes one stored SOS or pick-up to the parents and records whether FCM accepted it for at least
+ * one phone. Not "a parent saw it". The child learns only this boolean, never how many parent
+ * phones exist. Never throws.
+ * shortcut: if the push arrives but the flag update fails, a retry inside the push ttl pushes
+ * again (one duplicate notification). Upgrade to a claim document if that ever matters.
+ */
+async function pushSignal(db: Firestore, messaging: MessagingLike, job: PushJob): Promise<boolean> {
+  const result = await pushToParents(db, messaging, job.familyId, {
+    ...signalText(job.kind, job.childName, job.pressedAt, job.now),
+    data: {
+      type: job.kind,
+      familyId: job.familyId,
+      alertId: alertIdOf(job.childUid, job.signalId),
+      signalId: job.signalId,
+      childUid: job.childUid,
+      at: String(job.pressedAt),
+    },
+    channelId: SIGNAL.channelId,
+    ttlMs: SIGNAL.pushTtlMs,
+  });
+  const attempted = result.sent > 0;
+  if (attempted) await job.signalRef.update({ pushAttempted: true }).catch(console.error);
+  return attempted;
 }
 
 export interface AckResult {
