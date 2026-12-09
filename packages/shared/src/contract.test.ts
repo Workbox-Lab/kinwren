@@ -17,6 +17,7 @@ import {
   PLACE_KINDS,
   PLACES,
   ROLES,
+  paths,
 } from './schema';
 
 const rules = readFileSync(resolve(__dirname, '../../../firebase/firestore.rules'), 'utf8');
@@ -50,6 +51,13 @@ describe('functions copy matches shared', () => {
   it('capability ids and states', () => {
     expect([...fn.CAPABILITY_IDS].sort()).toEqual(CAPABILITIES.map((c) => c.id).sort());
     expect([...fn.CAPABILITY_STATES].sort()).toEqual([...CAPABILITY_STATES].sort());
+  });
+});
+
+describe('recovery pointer path', () => {
+  it('is the same in shared, functions and the rules', () => {
+    expect(paths.userFamilies('u1')).toBe(`users/u1/${fn.USER_FAMILIES_COLLECTION}`);
+    expect(rules).toContain('match /users/{uid}/families/{familyId}');
   });
 });
 

@@ -138,4 +138,24 @@ Listener revocation on production Firestore was not tested. The local tests prov
 
 **Parent removal.** The parent app runs the same membership guard as the child (`useMembershipGuard` in its root layout). When the parent's member document is gone, it clears the saved family id (`kinwren.familyId` on the parent phone), removes the notification token, signs out and replaces the screens with a plain message, which unmounts and so stops the map, places and alerts listeners. Tested in `familyStore.test.ts`; not run on a device.
 
-**Parent and child sign-in screens are still missing.**
+**The parent screens were missing when this was written and are built in Round 3a (#22). The child screens are still missing.**
+
+## 22. Parent sign-in, family creation and recovery (Round 3a)
+
+**`createFamily` is limited and email-only.** It needs a password sign-in (checked from the token's `sign_in_provider`, not from the request) and allows 10 families per uid per hour, counted with the same `consume` transaction as pairing. An anonymous account or another provider enabled in the console is refused. `redeemPairingCode` now accepts a parent code only from a `password` account and a child code only from an `anonymous` one, so another provider cannot redeem either (review F-11). `Caller` carries the provider string instead of an `anonymous` flag.
+
+**Recovery rule (option a from the Round 3 plan review).** `createFamily` and a parent-code redeem also write `users/{uid}/families/{familyId}` (owner-read, function-write, rules-tested). The parent sign-in flow reads it from the server when the phone has no saved family id (reinstall, new phone, cleared data) and restores the id. `removeMember` deletes the pointer for that family. A failed lookup shows "try again" and never "create a family", because creating a second family would orphan the first. Alternatives: a `myFamilies` callable (a new function for the same data), or a server cap of one family per account with no recovery (leaves a parent with no way back). Cost: one small record per parent, listed in DATA-INVENTORY and PRIVACY. A parent in several families gets the newest one restored (one family is shown at a time).
+
+**The parent email stays in Firebase Auth.** It is never written to Firestore. The app reads it from Auth to show "Signed in as".
+
+**Sign-out, account switch and removal use one clearing path.** `handleSignOut` clears the saved family id, stops monitoring tasks, removes the notification token while still signed in, then signs out. A failing step never stops the next. Removal (`handleMembershipLost`) keeps its own order (tasks first), because stopping a background task matters most there. After removal the parent sees wording for a parent ("Your account was removed from this family"), and a "Sign in again" button clears the message. `useMembershipGuard` now returns `{ message, dismiss }`.
+
+**Routes are gated in the root layout** with `Stack.Protected`, driven by the pure `parentRoute` decision (loading, sign-in, recovery-failed, family-setup, app). An anonymous or non-email user counts as signed out. `index.tsx` is reachable only inside the signed-in guard.
+
+**Codes.** The parent app makes child codes only. There is no second-parent join screen. The code is held in screen state only, shown with a countdown from the server's expiry time, dropped when it expires or the screen loses focus, and never saved or logged. A parent code can still be made through the callable and redeemed by an email account, but no screen does either.
+
+**Error text.** `friendlyError` maps Auth and callable codes to fixed text. A wrong password and an unknown email give the same message. A password-reset request for an unknown email looks the same as a known one. Raw server text is never shown.
+
+**Not changed.** `useMonitoringState` still returns `account: 'on'` and the SOS lines; Round 3b changes the account line when the child screens exist. No Android permissions were added.
+
+**Not proven.** Nothing here ran on a device. The wrapper tests use the function's `run` method with the Firestore emulator: App Check, token verification and the deployed region are not covered.

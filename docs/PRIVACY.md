@@ -10,7 +10,7 @@ When you deploy Kinwren you create **your own Firebase project**. The apps send 
 
 | Provider service                    | Used for                                                                                      | Data it handles                                       |
 | ----------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Firebase Authentication             | Parent sign-in, anonymous child sign-in                                                       | Email address (parents), user ids, sign-in timestamps |
+| Firebase Authentication             | Parent sign-in (email and password, reset by email), anonymous child sign-in                  | Email address (parents), user ids, sign-in timestamps |
 | Cloud Firestore                     | Family, membership, monitoring state, activity                                                | Everything in [DATA-INVENTORY.md](DATA-INVENTORY.md)  |
 | Cloud Functions for Firebase        | Creating families, pairing codes, removing members, receiving locations, places, place alerts | Request data and function logs                        |
 | Firebase Cloud Messaging            | Delivering notifications                                                                      | A per-device notification token                       |
@@ -24,7 +24,7 @@ Do not read this as "no third parties" or "no privacy risk". Data goes to Google
 
 ## What is collected
 
-[DATA-INVENTORY.md](DATA-INVENTORY.md) is the complete list, with purpose, who can see it, the Android permission and retention for each item. In this version three items are live: the account and membership record, the device's notification token, and location (the child's latest position, with speed and battery percent, plus places and arrive/leave alerts). Pairing and member removal also store short-lived technical records: a hash of each pairing code and counters of failed attempts (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). SOS, check-ins, screen time, app limits and chat are planned and collect nothing today.
+[DATA-INVENTORY.md](DATA-INVENTORY.md) is the complete list, with purpose, who can see it, the Android permission and retention for each item. In this version three items are live: the account and membership record, the device's notification token, and location (the child's latest position, with speed and battery percent, plus places and arrive/leave alerts). Parent accounts also have a recovery pointer, `users/{uid}/families/{familyId}`, so a parent who reinstalls or changes phone can find the family again (no name, no email). Pairing and member removal also store short-lived technical records: a hash of each pairing code and counters of failed attempts (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). SOS, check-ins, screen time, app limits and chat are planned and collect nothing today.
 
 Never collected, now or later: microphone, camera, screen capture, SMS or message content, browser, search or social-app history, contacts.
 
@@ -42,6 +42,8 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 - Account and membership: kept until a parent removes the member or the family is deleted.
 - Pairing codes: usable for 15 minutes and once. The hashed record is removed by a Firestore TTL policy, normally within about a day after it expires (TTL deletion is not immediate, and it only runs once the deployer has deployed the policy). The code itself is never stored.
 - Failed-attempt counters: removed by the same TTL policy.
+- Recovery pointer: kept while the parent is in the family. Deleted when that parent is removed from the family. Signing out does not delete it.
+- Parent email address: held by Firebase Authentication only. Kinwren never writes it to Firestore. Google sends password-reset emails, so the address is processed for that.
 - Family id on a parent phone: the parent app saves the family id (`kinwren.familyId`, `expo-secure-store`) to know which family to show. It is deleted when the parent is removed from the family and the app notices (same handler as the child).
 - Family id on the child phone: saved in the phone's keystore-backed storage (`expo-secure-store`) so the app can check at start whether it was removed. Deleted when the child is removed or signs out through the removal handler. It stays if the app is uninstalled only until Android clears app data.
 - Notification token: replaced on refresh and deleted on sign-out or member removal. A phone that is offline at sign-out keeps its record until the next sign-in or removal.
@@ -54,7 +56,7 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 
 Member removal is built (below). Family deletion and export are design for later rounds and **not implemented**, apart from deleting documents in your own Firebase console.
 
-- **Delete a member:** built in Round 2a. A parent removes a member; the function deletes the membership document first (new reads and writes are refused from then on), then the member's device records, monitoring state, activity, location and alert documents, and the member's unused pairing codes. It does **not** delete the member's sign-in account or revoke their sessions, and a removed parent's device records are deleted for all their families. Data already copied to a phone is not recalled; the child app clears its own local state and signs out when it notices the removal, which needs the phone to be online and the app to be running or opened.
+- **Delete a member:** built in Round 2a, with a screen in the parent app from Round 3a. A parent removes a member; the function deletes the membership document first (new reads and writes are refused from then on), then the member's family recovery pointer, device records, monitoring state, activity, location and alert documents, and the member's unused pairing codes. It does **not** delete the member's sign-in account or revoke their sessions, and a removed parent's device records are deleted for all their families. Data already copied to a phone is not recalled; the child app clears its own local state and signs out when it notices the removal, which needs the phone to be online and the app to be running or opened.
 - **Delete a family:** a Function recursively deletes the family and everything under it, and deletes the Auth users who belong only to it.
 - **Export:** a Function returns a JSON archive of the family's stored data to a parent. A child can ask a parent for their own data.
 - Backups and logs held by Google follow Google's retention for your project.
@@ -75,7 +77,9 @@ The local checks run against the Firebase Emulator Suite and static analysis. Th
 - **Push (FCM) delivery**, timing or behaviour under Doze and manufacturer battery settings. The tests use a fake sender and prove only who is sent to and that dead tokens are deleted.
 - **Background location** behaviour on real devices: that the service starts, keeps running, survives Doze or the phone maker's task killer, or stops cleanly when a permission is turned off. The unit tests cover the decisions the task makes, not Android.
 - **Place alert accuracy.** The hysteresis is tested with made-up position sequences, not with real GPS noise.
-- **The callable wrappers** for `reportLocation`, `savePlace` and `deletePlace` (App Check, auth tokens). The tests call the same logic against the Firestore emulator.
+- **The callable wrappers over HTTP.** `createFamily`, the pairing callables and `removeMember` are run through their real `onCall` wrappers in the tests (`firebase/tests/callables.test.ts`, using the function's `run` method and the Firestore emulator). That covers the caller checks and error mapping. It does not cover App Check, ID-token verification, the HTTP layer or the deployed region. `reportLocation`, `savePlace` and `deletePlace` still have no wrapper test.
+- **Email delivery.** Whether the password-reset email arrives, and what it says, depends on the Firebase console templates and Google's delivery.
+- **Email enumeration protection and the password policy.** These are Firebase console settings (see [SETUP.md](SETUP.md)). The tests cannot see them.
 - **Google Play approval** of any build.
 - That a deployer's production Firebase project is configured like the emulator. Deploy the rules and verify.
 - That the apps run on a device. The local check typechecks the apps and generates the native manifest; it does not build or run an APK.

@@ -43,6 +43,8 @@ export const paths = {
   places: (familyId: string) => `families/${familyId}/places`,
   alerts: (familyId: string) => `families/${familyId}/alerts`,
   device: (uid: string, deviceId: string) => `users/${uid}/devices/${deviceId}`,
+  /** Recovery pointers: one doc per family this parent account belongs to. Functions write them. */
+  userFamilies: (uid: string) => `users/${uid}/families`,
 } as const;
 
 /** Names of the callable Cloud Functions. Mirrored in functions/src/contract.ts (contract.test.ts). */
@@ -94,7 +96,7 @@ export interface RemoveMemberRequest {
 }
 export interface RemoveMemberResponse {
   removed: boolean;
-  deleted: { alerts: number; pairingCodes: number; deviceTokens: number };
+  deleted: { alerts: number; pairingCodes: number; deviceTokens: number; familyPointers: number };
 }
 
 /** One position from a child phone. `speed` is metres per second, `battery` is percent. */

@@ -14,7 +14,7 @@ Each deployer uses their own Firebase project. Nothing in this repository points
 1. In the [Firebase console](https://console.firebase.google.com/), create a project. Do **not** enable Google Analytics.
 2. Add two Android apps with these exact package names: `org.workboxlab.kinwren.parent` and `org.workboxlab.kinwren.child`. If you publish your own builds, change the ids once in `apps/*/app.config.ts` first and use yours here.
 3. Download `google-services.json` (it lists both apps) and save it as `google-services.json` in the repo root. It is git-ignored. Never commit it.
-4. Enable **Authentication** (email/password and anonymous), **Firestore** (production mode) and **App Check** (Play Integrity for release builds).
+4. Enable **Authentication** with only the **Email/Password** and **Anonymous** providers (the functions refuse other providers, but leave them off). Under Authentication, Settings, turn **email enumeration protection** on, so sign-in and password reset give the same answer for a known and an unknown email address. Set a **password policy** with a minimum length of 8 (the app also checks 8). Check the password-reset email template and sender in Authentication, Templates. Enable **Firestore** (production mode) and **App Check** (Play Integrity for release builds).
 5. Cloud Functions may need the Blaze billing plan. Upgrade only if you deploy Functions. The emulators need no billing.
 6. In App Check, register a debug token for your development builds (see below). Do not commit it.
 

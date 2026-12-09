@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   MEMBERSHIP_LOST_MESSAGE,
+  PARENT_REMOVED_MESSAGE,
   handleMembershipLost,
+  handleSignOut,
   isMemberWatchDenied,
   verifyMembership,
   type MemberRead,
@@ -155,5 +157,52 @@ describe('detecting a lost membership', () => {
     expect(await run('exists')).toEqual({ lost: false, calls: 0 });
     expect(await run('error')).toEqual({ lost: false, calls: 0 });
     expect(await run('throws')).toEqual({ lost: false, calls: 0 });
+  });
+});
+
+describe('sign-out (parent sign-out and account switch)', () => {
+  it('clears the family id, stops tasks, removes the token, then signs out, in that order', async () => {
+    const order: string[] = [];
+    const un1 = registerLocalStateCleaner('familyId', () => void order.push('clear familyId'));
+    const un2 = registerMonitoringTask('location', () => void order.push('stop location'));
+    const result = await handleSignOut({
+      removeDeviceToken: async () => void order.push('token'),
+      signOut: async () => void order.push('signOut'),
+    });
+    expect(order).toEqual(['clear familyId', 'stop location', 'token', 'signOut']);
+    expect(result.failedSteps).toEqual([]);
+    un1();
+    un2();
+  });
+
+  it('a failing step never stops the next one', async () => {
+    const order: string[] = [];
+    const un1 = registerLocalStateCleaner('familyId', () => {
+      throw new Error('storage');
+    });
+    const un2 = registerMonitoringTask('location', () => {
+      order.push('stop');
+      throw new Error('boom');
+    });
+    const d = {
+      removeDeviceToken: vi.fn(async () => {
+        order.push('token');
+        throw new Error('offline');
+      }),
+      signOut: vi.fn(async () => void order.push('signOut')),
+    };
+    const result = await handleSignOut(d);
+    expect(order).toEqual(['stop', 'token', 'signOut']);
+    expect(result.failedSteps).toEqual(['clear:familyId', 'stop:location', 'removeDeviceToken']);
+    un1();
+    un2();
+  });
+
+  it('removal of a parent uses the parent wording, and the child text stays unchanged', async () => {
+    const shown: string[] = [];
+    await onceMembershipLost(deps(), (m) => shown.push(m), PARENT_REMOVED_MESSAGE)();
+    await onceMembershipLost(deps(), (m) => shown.push(m))();
+    expect(shown).toEqual([PARENT_REMOVED_MESSAGE, MEMBERSHIP_LOST_MESSAGE]);
+    expect(PARENT_REMOVED_MESSAGE).not.toMatch(/phone was removed|new code/i);
   });
 });

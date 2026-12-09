@@ -6,6 +6,10 @@
 export const MEMBERSHIP_LOST_MESSAGE =
   'This phone was removed from the family. Kinwren has stopped sharing and signed you out. Ask a parent for a new code if this is a mistake.';
 
+/** Shown on a parent phone whose account was removed from the family. */
+export const PARENT_REMOVED_MESSAGE =
+  'Your account was removed from this family, so you can no longer see it. Another parent removed you. Sign in again to create a new family or to use a code from another parent.';
+
 type Task = () => Promise<void> | void;
 
 const monitoringTasks = new Map<string, Task>();
@@ -49,14 +53,7 @@ export interface MembershipLostResult {
   failedSteps: string[];
 }
 
-/**
- * Stops every registered monitoring task, clears local family state, removes this phone's
- * notification token, then signs out. A failing step never stops the next one: stopping sharing
- * matters more than tidy cleanup, and signing out last keeps the token delete authorised.
- */
-export async function handleMembershipLost(
-  deps: MembershipLostDeps,
-): Promise<MembershipLostResult> {
+function stepRunner() {
   const failedSteps: string[] = [];
   const run = async (name: string, task: Task) => {
     try {
@@ -65,23 +62,52 @@ export async function handleMembershipLost(
       failedSteps.push(name);
     }
   };
+  return { failedSteps, run };
+}
+
+/**
+ * Stops every registered monitoring task, clears local family state, removes this phone's
+ * notification token, then signs out. A failing step never stops the next one: stopping sharing
+ * matters more than tidy cleanup, and signing out last keeps the token delete authorised.
+ */
+export async function handleMembershipLost(
+  deps: MembershipLostDeps,
+  message: string = MEMBERSHIP_LOST_MESSAGE,
+): Promise<MembershipLostResult> {
+  const { failedSteps, run } = stepRunner();
   for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
   for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
   await run('removeDeviceToken', deps.removeDeviceToken);
   await run('signOut', deps.signOut);
-  return { message: MEMBERSHIP_LOST_MESSAGE, failedSteps };
+  return { message, failedSteps };
+}
+
+/**
+ * Explicit sign-out and account switch on a parent phone. Same steps as removal, in this order:
+ * clear the saved family id (so another account never watches this family), stop monitoring
+ * tasks, remove the notification token while still signed in, then sign out. A failing step
+ * never stops the next one.
+ */
+export async function handleSignOut(deps: MembershipLostDeps): Promise<{ failedSteps: string[] }> {
+  const { failedSteps, run } = stepRunner();
+  for (const [name, clear] of [...localStateCleaners]) await run(`clear:${name}`, clear);
+  for (const [name, stop] of [...monitoringTasks]) await run(`stop:${name}`, stop);
+  await run('removeDeviceToken', deps.removeDeviceToken);
+  await run('signOut', deps.signOut);
+  return { failedSteps };
 }
 
 /** Runs handleMembershipLost at most once, however many permission errors arrive. */
 export function onceMembershipLost(
   deps: MembershipLostDeps,
   show: (message: string) => void,
+  message?: string,
 ): () => Promise<void> {
   let started = false;
   return async () => {
     if (started) return;
     started = true;
-    show((await handleMembershipLost(deps)).message);
+    show((await handleMembershipLost(deps, message)).message);
   };
 }
 

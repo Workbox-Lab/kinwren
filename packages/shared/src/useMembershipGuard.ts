@@ -9,9 +9,13 @@ import { onceMembershipLost, watchMembership } from './membership';
  * document, including right after an app start (the id is loaded from storage by
  * initFamilySession). When the server says the document is gone, or refuses access and a server
  * read confirms it, stops monitoring tasks, clears local family state (including the saved id),
- * removes the notification token, signs out, and returns a plain message to show.
+ * removes the notification token, signs out, and returns a plain message to show. `dismiss`
+ * clears the message so the app can go back to its sign-in or code screen.
  */
-export function useMembershipGuard(familyId: string | null): string | null {
+export function useMembershipGuard(
+  familyId: string | null,
+  removedMessage?: string,
+): { message: string | null; dismiss: () => void } {
   const [message, setMessage] = useState<string | null>(null);
   // Firebase Auth restores the user a moment after start, so wait for it instead of reading once.
   const [uid, setUid] = useState<string | null>(null);
@@ -22,6 +26,7 @@ export function useMembershipGuard(familyId: string | null): string | null {
     const lost = onceMembershipLost(
       { removeDeviceToken: () => removeDeviceToken(deviceTokenDeps(uid)), signOut: signOutUser },
       setMessage,
+      removedMessage,
     );
     return watchMembership({
       watchMember: memberWatch(familyId, uid),
@@ -29,5 +34,5 @@ export function useMembershipGuard(familyId: string | null): string | null {
       onLost: lost,
     });
   }, [familyId, uid]);
-  return message;
+  return { message, dismiss: () => setMessage(null) };
 }

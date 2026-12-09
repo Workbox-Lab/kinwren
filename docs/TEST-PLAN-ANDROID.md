@@ -6,7 +6,7 @@ person who runs a step fills it in. The automated checks (`npm run check`) do no
 steps. They do not run the apps, App Check with Play Integrity, deployed Cloud Functions or
 Firebase Cloud Messaging.
 
-Status of this file: written in Round 2a (membership core). Later rounds add sections for location,
+Status of this file: written in Round 2a (membership core), parent flows added in Round 3a. Later rounds add sections for location,
 SOS and check-ins.
 
 ## Before you start
@@ -18,9 +18,10 @@ SOS and check-ins.
 - App Check configured for the debug provider (development builds) or Play Integrity (release builds).
   Note which one you used in each result.
 - A parent account (email and password) and a family created with `createFamily`.
-- **Not built:** sign-in, create-family, pairing and member screens. Until they exist, drive the
-  callables with the Firebase console, the emulator UI, or a throwaway script, and use the apps only
-  to observe what they do. Record how you called each function.
+- **Built in Round 3a:** the parent app's sign-in, create-family, child-code and member screens (section F).
+  **Not built:** the child app's code entry and notice screens (Round 3b). Until they exist, drive
+  `redeemPairingCode` for the child with the Firebase console, the emulator UI, or a throwaway script.
+  Record how you called each function.
 
 Record for every run: date, tester, app build, phone model and Android version, Firebase project
 (emulator or real), App Check provider.
@@ -110,6 +111,33 @@ Android's emulator extended controls to send mock locations, or walk. Watch the 
 | E15  | Parent removes the child while the child phone is in the background.                                                      | Within one update (a few minutes) the child's notification goes away and the phone signs out. The position and alerts about the child are gone from Firestore.                                                                                               |                  |
 | E16  | Try to write `location/latest` from the Firebase console as the child or parent through the client SDK.                   | Denied by rules.                                                                                                                                                                                                                                             |                  |
 | E17  | Install the parent app and check Permissions.                                                                             | No location entry.                                                                                                                                                                                                                                           |                  |
+
+## F. Parent app: account, family, codes and members (Round 3a)
+
+Setup first: Authentication has Email/Password and Anonymous only, email enumeration protection is
+on and the password policy minimum is 8 (see [SETUP.md](SETUP.md)). Record the phone model, Android
+version, Firebase project and App Check provider for each run.
+
+| #   | Step                                                                                                      | Expected result                                                                                                                                                        | Result (not run) |
+| --- | --------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| F1  | Fresh install of the parent app. Open it.                                                                 | The sign-in screen shows. No tab is reachable. The Android back button does not open the map.                                                                          |                  |
+| F2  | Create a parent account with a 5-character password.                                                      | Refused on the screen before sending ("at least 8 characters").                                                                                                        |                  |
+| F3  | Create a parent account with a valid email and password.                                                  | Signed in. The "Create your family" screen shows. In the Firebase console the user has the email, and no Firestore document contains the email.                        |                  |
+| F4  | Create the family with a family name and your name.                                                       | The tabs show, including Family. `families/{id}`, `members/{uid}` (role parent) and `users/{uid}/families/{id}` exist. No email field anywhere.                        |                  |
+| F5  | Sign out (Family tab, confirm). Sign in again with a wrong password, then with an unknown email.          | Both give the same message ("The email or password is not right."). Correct password signs in and goes straight to the map, with no second family created.             |                  |
+| F6  | Forgot password with a known email, then an unknown one.                                                  | Both show the same notice. The email for the known one arrives (record the delay, the sender and whether it is in spam).                                               |                  |
+| F7  | Make a code for a child.                                                                                  | A code like `XXXXX-XXXXX` shows with a countdown from about 15:00. Nothing about the code is in `adb logcat`. The text says it works once.                             |                  |
+| F8  | Leave the Family tab and come back. Then wait for the countdown to end.                                   | After leaving, the code is gone. At zero the code is replaced by "That code has expired".                                                                              |                  |
+| F9  | Make 11 codes in an hour.                                                                                 | The 11th shows "Too many tries. Wait a few minutes and try again."                                                                                                     |                  |
+| F10 | Redeem a child code from a phone or script (child app screens do not exist yet). Look at the member list. | The child appears with the name that was typed and "Child phone, ending" the last 4 characters of its uid.                                                             |                  |
+| F11 | Tap Remove for the child, then Cancel. Then Remove and confirm.                                           | Cancel changes nothing. Confirm removes the child, the list updates, and the child's data is gone (see section B).                                                     |                  |
+| F12 | Uninstall and reinstall the parent app, sign in with the same account.                                    | The app finds the family from the recovery pointer and shows the tabs. No "create family" screen.                                                                      |                  |
+| F13 | Reinstall, then turn on airplane mode before signing in.                                                  | The app says it cannot find your family and offers Try again. It does not offer "create family". Back online, Try again restores the family.                           |                  |
+| F14 | Sign out, then sign in with a different parent account on the same phone.                                 | The second account does not see the first family's map or members. The first account's family id is not used. No "removed" message appears.                            |                  |
+| F15 | Sign out while offline.                                                                                   | The phone signs out. Note whether the notification token record for the phone stays in `users/{uid}/devices` until the next sign-in.                                   |                  |
+| F16 | With two parent accounts in one family, parent 2 removes parent 1 while parent 1's app is open.           | Parent 1 sees "Removed from the family" with parent wording. "Sign in again" returns to the sign-in screen. `users/{parent1}/families/{id}` is deleted.                |                  |
+| F17 | Look at the parent app's permissions in Android settings and the merged manifest.                         | Same as before this round: no location and no new permission.                                                                                                          |                  |
+| F18 | With TalkBack on, go through sign-in, create family, make a code and remove a child.                      | Every field and button has a spoken label. The countdown is readable. Note anything that is skipped or unclear. Check small screens and the keyboard covering a field. |                  |
 
 ## What this plan does not cover
 
