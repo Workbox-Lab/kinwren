@@ -8,15 +8,15 @@ Kinwren the project runs no servers and receives no data from you.
 
 When you deploy Kinwren you create **your own Firebase project**. The apps send data to that project. Firebase is operated by Google, so **Google processes the data you store there** under your account and Google's terms. The services in use:
 
-| Provider service                    | Used for                                                                | Data it handles                                       |
-| ----------------------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
-| Firebase Authentication             | Parent sign-in, anonymous child sign-in                                 | Email address (parents), user ids, sign-in timestamps |
-| Cloud Firestore                     | Family, membership, monitoring state, activity                          | Everything in [DATA-INVENTORY.md](DATA-INVENTORY.md)  |
-| Cloud Functions for Firebase        | Creating families, pairing codes, removing members, later alert fan-out | Request data and function logs                        |
-| Firebase Cloud Messaging            | Delivering notifications                                                | A per-device notification token                       |
-| Firebase App Check (Play Integrity) | Checking that requests come from the genuine app                        | Attestation data exchanged with Google                |
+| Provider service                    | Used for                                                                                      | Data it handles                                       |
+| ----------------------------------- | --------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Firebase Authentication             | Parent sign-in, anonymous child sign-in                                                       | Email address (parents), user ids, sign-in timestamps |
+| Cloud Firestore                     | Family, membership, monitoring state, activity                                                | Everything in [DATA-INVENTORY.md](DATA-INVENTORY.md)  |
+| Cloud Functions for Firebase        | Creating families, pairing codes, removing members, receiving locations, places, place alerts | Request data and function logs                        |
+| Firebase Cloud Messaging            | Delivering notifications                                                                      | A per-device notification token                       |
+| Firebase App Check (Play Integrity) | Checking that requests come from the genuine app                                              | Attestation data exchanged with Google                |
 
-Not used: Firebase Analytics, Crashlytics, advertising SDKs, Remote Config, Storage, or any other Firebase product. Later rounds will add a map or place-name provider only after it is named here.
+Not used: Firebase Analytics, Crashlytics, advertising SDKs, Remote Config, Storage, or any other Firebase product. The parent app draws positions without map tiles, so no map or place-name provider is used; it can open a position in whichever map app the parent has installed, which is then that app's own data flow.
 
 Cloud Functions may require the **Blaze (pay-as-you-go)** billing plan, so a deployer may need a billing account. Costs are the deployer's.
 
@@ -24,14 +24,15 @@ Do not read this as "no third parties" or "no privacy risk". Data goes to Google
 
 ## What is collected
 
-[DATA-INVENTORY.md](DATA-INVENTORY.md) is the complete list, with purpose, who can see it, the Android permission and retention for each item. In this version only two items are live: the account and membership record, and the device's notification token. Pairing and member removal also store short-lived technical records: a hash of each pairing code and counters of failed attempts (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). Location, SOS, check-ins, screen time, app limits and chat are planned and collect nothing today.
+[DATA-INVENTORY.md](DATA-INVENTORY.md) is the complete list, with purpose, who can see it, the Android permission and retention for each item. In this version three items are live: the account and membership record, the device's notification token, and location (the child's latest position, with speed and battery percent, plus places and arrive/leave alerts). Pairing and member removal also store short-lived technical records: a hash of each pairing code and counters of failed attempts (see [DATA-INVENTORY.md](DATA-INVENTORY.md)). SOS, check-ins, screen time, app limits and chat are planned and collect nothing today.
 
 Never collected, now or later: microphone, camera, screen capture, SMS or message content, browser, search or social-app history, contacts.
 
 ## Who can see what
 
 - **The child** can see their own account, their own monitoring state, and the child notice card listing every data class and who sees it.
-- **Parents** in the same family can see members, each child's monitoring state, and detailed activity.
+- **Parents** in the same family can see members, each child's monitoring state, each child's latest position, speed and battery, the places and the arrive/leave alerts, and detailed activity.
+- **The child** can also read their own latest position and the family's places. Alerts about the child are parent-only.
 - **Detailed activity is parent-only.** Rules deny the child read access to it.
 - Other families and signed-out users can see nothing. Default is deny.
 - The deployer (the owner of the Firebase project) and Google can technically access stored data. A deployer should not use that access for anything other than running the service.
@@ -41,9 +42,13 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 - Account and membership: kept until a parent removes the member or the family is deleted.
 - Pairing codes: usable for 15 minutes and once. The hashed record is removed by a Firestore TTL policy, normally within about a day after it expires (TTL deletion is not immediate, and it only runs once the deployer has deployed the policy). The code itself is never stored.
 - Failed-attempt counters: removed by the same TTL policy.
+- Family id on a parent phone: the parent app saves the family id (`kinwren.familyId`, `expo-secure-store`) to know which family to show. It is deleted when the parent is removed from the family and the app notices (same handler as the child).
 - Family id on the child phone: saved in the phone's keystore-backed storage (`expo-secure-store`) so the app can check at start whether it was removed. Deleted when the child is removed or signs out through the removal handler. It stays if the app is uninstalled only until Android clears app data.
 - Notification token: replaced on refresh and deleted on sign-out or member removal. A phone that is offline at sign-out keeps its record until the next sign-in or removal.
-- Planned data (location, activity, check-ins, usage): each will have a fixed retention and will be removed by a Firestore TTL policy. Defaults are set when each feature ships and recorded in the inventory first.
+- Location: only the latest position is kept and each new one overwrites it. Nothing is kept as history. The phone sends one position about every 3 minutes while sharing runs, even when it is still (needed so that arriving at a place and then staying put is noticed), and at most 20 per 10 minutes are accepted. When a parent removes the child, the position is deleted. Other child-written data (monitoring state, activity) is bounded in size and keys by the rules but not in rate.
+- Place alert notifications show the child's name and the place name, so they can appear on a parent's locked screen. An alert is stored before it is sent; if the push fails the alert stays in the Alerts tab but is not pushed again.
+- Place alerts: deleted after about 30 days by a Firestore TTL policy (not immediate, and only once the policy is deployed).
+- Planned data ( activity, check-ins, usage): each will have a fixed retention and will be removed by a Firestore TTL policy. Defaults are set when each feature ships and recorded in the inventory first.
 
 ## Deletion and export
 
@@ -56,7 +61,7 @@ Member removal is built (below). Family deletion and export are design for later
 
 ## Permissions
 
-The Android apps declare only `INTERNET`, `POST_NOTIFICATIONS` and `VIBRATE`. There is one allow-list per app; the parent app can never be given location or foreground-service permissions without changing a test. A local test rejects microphone, camera, SMS, accessibility and VPN permissions, and any permission outside the app's list. Location and usage-access permissions will be added with the features that need them, together with an in-app explanation.
+The parent app declares only `INTERNET`, `POST_NOTIFICATIONS` and `VIBRATE`. The child app declares those and, for location sharing, `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION` (Android 8 and later, built for Android 14 and later). The child sees an in-app notice before the system asks for background location, and Android shows a notification while sharing runs. There is one allow-list per app; the parent app can never be given location or foreground-service permissions without changing a test. A local test rejects microphone, camera, SMS, accessibility and VPN permissions, and any permission outside the app's list. Location and usage-access permissions will be added with the features that need them, together with an in-app explanation.
 
 The check inspects the manifest generated by `expo prebuild`. It cannot see permissions that libraries add during a full Gradle build. Inspect a release build's merged manifest before publishing.
 
@@ -67,8 +72,10 @@ The local checks run against the Firebase Emulator Suite and static analysis. Th
 - **App Check** enforcement or Play Integrity attestation. The emulator does not enforce them. Test with a real project and a real device.
 - **Pairing and removal on real phones.** The tests call the function logic against the Firestore emulator. They do not run the deployed callables, real sign-in tokens, or the apps. The manual steps are in [TEST-PLAN-ANDROID.md](TEST-PLAN-ANDROID.md) and have **not been run**.
 - **The Firestore TTL policy.** It is declared but the emulator does not run it.
-- **Push (FCM) delivery**, timing or behaviour under Doze and manufacturer battery settings.
-- **Background location** behaviour on real devices (not built yet).
+- **Push (FCM) delivery**, timing or behaviour under Doze and manufacturer battery settings. The tests use a fake sender and prove only who is sent to and that dead tokens are deleted.
+- **Background location** behaviour on real devices: that the service starts, keeps running, survives Doze or the phone maker's task killer, or stops cleanly when a permission is turned off. The unit tests cover the decisions the task makes, not Android.
+- **Place alert accuracy.** The hysteresis is tested with made-up position sequences, not with real GPS noise.
+- **The callable wrappers** for `reportLocation`, `savePlace` and `deletePlace` (App Check, auth tokens). The tests call the same logic against the Firestore emulator.
 - **Google Play approval** of any build.
 - That a deployer's production Firebase project is configured like the emulator. Deploy the rules and verify.
 - That the apps run on a device. The local check typechecks the apps and generates the native manifest; it does not build or run an APK.

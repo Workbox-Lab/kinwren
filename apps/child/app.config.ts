@@ -20,12 +20,27 @@ const config: ExpoConfig = {
     '@react-native-firebase/app',
     '@react-native-firebase/auth',
     '@react-native-firebase/app-check',
+    // Location sharing (child app only). Background location and a location foreground service,
+    // so sharing keeps running while the app is closed, with a notification that stays visible.
+    [
+      'expo-location',
+      { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true },
+    ],
   ],
   android: {
     package: 'org.workboxlab.kinwren.child',
     // Each deployer supplies their own file. It is git-ignored; see docs/SETUP.md.
     googleServicesFile: process.env.GOOGLE_SERVICES_JSON ?? '../../google-services.json',
-    permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'],
+    // Location and foreground-service entries are child-only (scripts/android-policy.mjs).
+    permissions: [
+      'android.permission.INTERNET',
+      'android.permission.POST_NOTIFICATIONS',
+      'android.permission.ACCESS_COARSE_LOCATION',
+      'android.permission.ACCESS_FINE_LOCATION',
+      'android.permission.ACCESS_BACKGROUND_LOCATION',
+      'android.permission.FOREGROUND_SERVICE',
+      'android.permission.FOREGROUND_SERVICE_LOCATION',
+    ],
     // Remove permissions that libraries add by default and this round does not need.
     blockedPermissions: [
       'android.permission.READ_EXTERNAL_STORAGE',
@@ -33,6 +48,10 @@ const config: ExpoConfig = {
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.RECORD_AUDIO',
       'android.permission.CAMERA',
+      // Libraries add this to restart tasks after a reboot. Android 14 does not allow starting a
+      // location foreground service from boot, and a phone that restarted must not resume sharing
+      // before the child has opened the app. See docs/DECISIONS.md.
+      'android.permission.RECEIVE_BOOT_COMPLETED',
     ],
   },
   experiments: { typedRoutes: false },

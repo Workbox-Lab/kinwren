@@ -15,6 +15,9 @@ export const CALLABLES = {
   createPairingCode: 'createPairingCode',
   redeemPairingCode: 'redeemPairingCode',
   removeMember: 'removeMember',
+  reportLocation: 'reportLocation',
+  savePlace: 'savePlace',
+  deletePlace: 'deletePlace',
 } as const;
 
 /** Top-level collections that only Cloud Functions touch. Rules deny every client access. */
@@ -46,6 +49,48 @@ export const RATE_LIMITS = {
 
 /** Families' alert documents carry the child they are about, so removal can find them. */
 export const ALERTS_COLLECTION = 'alerts';
+export const PLACES_COLLECTION = 'places';
+
+/** Mirrored in packages/shared/src/schema.ts (contract.test.ts). */
+export const LOCATION = {
+  /** A fix older than this is refused. Matches CLIENT_TIME_WINDOW in the rules. */
+  maxAgeMs: 24 * 60 * 60 * 1000,
+  /** A fix further in the future than this (clock drift) is refused. */
+  maxFutureMs: 5 * 60 * 1000,
+  maxAccuracyM: 5000,
+  /** Fastest plausible speed in metres per second (about 430 km/h). Higher values are refused. */
+  maxSpeedMps: 120,
+} as const;
+
+/** Per-child limit on location writes: at most `max` accepted calls per `windowMs`. */
+export const LOCATION_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 } as const;
+
+export const PLACE_KINDS = ['home', 'school', 'grandma', 'other'] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+
+export const PLACES = {
+  maxPerFamily: 10,
+  minRadiusM: 150,
+  maxRadiusM: 2000,
+  maxNameLength: 40,
+} as const;
+
+/** How a stream of fixes becomes arrive and leave alerts. */
+export const TRANSITION = {
+  /** Consecutive usable fixes on the other side before a change counts. */
+  confirmFixes: 2,
+  /** Fixes less accurate than this say nothing about a place. */
+  maxFixAccuracyM: 100,
+  /** To count as outside, a fix must be this far past the radius (or its accuracy, if larger). */
+  exitMarginM: 50,
+  /** A gap longer than this between usable fixes cancels a half-confirmed change. */
+  maxGapMs: 30 * 60 * 1000,
+  /** A transition confirmed by a fix older than this is still recorded, marked late. */
+  lateAfterMs: 10 * 60 * 1000,
+} as const;
+
+/** Place alerts are deleted by the Firestore TTL policy (field expireAt). */
+export const ALERT_RETAIN_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Mirror of CapabilityId in packages/shared/src/capabilities.ts. */
 export const CAPABILITY_IDS = [

@@ -298,7 +298,7 @@ describe('rate limits hold under a parallel burst (review F-2)', () => {
     expect((await db.doc('rateLimits/redeem_uid_k1').get()).get('count')).toBe(
       RATE_LIMITS.redeemFailuresPerUid,
     );
-  }, 60000);
+  }, 180_000); // a cold emulator under load took close to 60 s; the assertion is unchanged
 
   it('30 simultaneous createPairingCode from one parent: exactly the hourly limit succeed', async () => {
     const results = await Promise.allSettled(
@@ -311,7 +311,7 @@ describe('rate limits hold under a parallel burst (review F-2)', () => {
       'resource-exhausted': 30 - RATE_LIMITS.createPerUidPerHour,
     });
     expect((await db.collection('pairingCodes').get()).size).toBe(RATE_LIMITS.createPerUidPerHour);
-  }, 60000);
+  }, 180_000);
 
   it('a successful redemption does not use up the failure allowance', async () => {
     for (let i = 0; i < 8; i++) {
@@ -335,7 +335,7 @@ describe('rate limits hold under a parallel burst (review F-2)', () => {
       'not-found': RATE_LIMITS.redeemFailuresPerFamily,
       'resource-exhausted': 30 - RATE_LIMITS.redeemFailuresPerFamily,
     });
-  }, 60000);
+  }, 180_000);
 });
 
 async function seedChild(uid: string, familyId = 'f1') {

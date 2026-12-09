@@ -6,6 +6,9 @@ rules_version = '2';
 //  - A child device writes only its own monitoring state, so the child always sees what is on.
 //  - Nothing here allows deleting or editing another person's data.
 //  - pairingCodes and rateLimits are used by Cloud Functions only; the catch-all deny covers them.
+//  - Location, places and place alerts are written by Cloud Functions only (reportLocation,
+//    savePlace, deletePlace), because rules cannot count writes or compare a fix with a place.
+//    The members/{uid}/internal tracking state is not readable by any client.
 //  - Child-written data is bounded: allow-listed keys, size limits and server-time checks.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -81,6 +84,13 @@ service cloud.firestore {
           allow delete: if false;
         }
 
+        // The one latest position of this child (no history). Parents and the child read it; only
+        // the reportLocation function writes it, after a membership check and a write limit.
+        match /location/latest {
+          allow read: if isParent(familyId) || isChildOf(familyId, uid);
+          allow write: if false;
+        }
+
         // Detailed activity: parent-only reads. Written by the child device; no edits.
         match /activity/{eventId} {
           allow read: if isParent(familyId);
@@ -94,6 +104,19 @@ service cloud.firestore {
           allow update, delete: if false;
         }
       }
+    }
+
+    // Places (Home, School, Grandma's). Every member reads them, so the child sees where alerts
+    // are set. Only the savePlace and deletePlace functions write them.
+    match /families/{familyId}/places/{placeId} {
+      allow read: if isMember(familyId);
+      allow write: if false;
+    }
+
+    // Arrive and leave alerts. Parents only, like other detailed activity. Functions write them.
+    match /families/{familyId}/alerts/{alertId} {
+      allow read: if isParent(familyId);
+      allow write: if false;
     }
 
     // Per-user device records (FCM token). Only the owner can read or write.

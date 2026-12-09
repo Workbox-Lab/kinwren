@@ -37,6 +37,11 @@ export const paths = {
     `families/${familyId}/members/${childUid}/monitoring/state`,
   activity: (familyId: string, childUid: string) =>
     `families/${familyId}/members/${childUid}/activity`,
+  /** The single latest position of a child. Written only by the reportLocation function. */
+  latestLocation: (familyId: string, childUid: string) =>
+    `families/${familyId}/members/${childUid}/location/latest`,
+  places: (familyId: string) => `families/${familyId}/places`,
+  alerts: (familyId: string) => `families/${familyId}/alerts`,
   device: (uid: string, deviceId: string) => `users/${uid}/devices/${deviceId}`,
 } as const;
 
@@ -46,6 +51,9 @@ export const CALLABLES = {
   createPairingCode: 'createPairingCode',
   redeemPairingCode: 'redeemPairingCode',
   removeMember: 'removeMember',
+  reportLocation: 'reportLocation',
+  savePlace: 'savePlace',
+  deletePlace: 'deletePlace',
 } as const;
 
 /** Name of the callable Cloud Function that creates a family. */
@@ -88,6 +96,117 @@ export interface RemoveMemberResponse {
   removed: boolean;
   deleted: { alerts: number; pairingCodes: number; deviceTokens: number };
 }
+
+/** One position from a child phone. `speed` is metres per second, `battery` is percent. */
+export interface LocationFix {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  speed: number | null;
+  battery: number | null;
+  /** Phone clock, milliseconds. The server refuses times far from its own clock. */
+  ts: number;
+}
+export interface ReportLocationRequest {
+  familyId: string;
+  fix: LocationFix;
+}
+export interface ReportLocationResponse {
+  /** False when the server already had a newer position. */
+  stored: boolean;
+}
+
+/** families/{f}/members/{childUid}/location/latest. */
+export interface LatestLocation extends LocationFix {
+  receivedAt: number;
+}
+
+export type PlaceKind = 'home' | 'school' | 'grandma' | 'other';
+/** Mirrored in functions/src/contract.ts (contract.test.ts). */
+export const PLACE_KINDS: readonly PlaceKind[] = ['home', 'school', 'grandma', 'other'];
+
+export const PLACE_KIND_LABELS: Record<PlaceKind, string> = {
+  home: 'Home',
+  school: 'School',
+  grandma: "Grandma's",
+  other: 'Other',
+};
+
+/** Mirrored in functions/src/contract.ts (contract.test.ts). */
+export const PLACES = {
+  maxPerFamily: 10,
+  minRadiusM: 150,
+  maxRadiusM: 2000,
+  maxNameLength: 40,
+} as const;
+
+/** families/{f}/places/{id}. Every member can read; only parents change them (by function). */
+export interface Place {
+  name: string;
+  kind: PlaceKind;
+  lat: number;
+  lng: number;
+  radiusM: number;
+}
+export interface SavePlaceRequest {
+  familyId: string;
+  /** Omit to add a place. */
+  placeId?: string;
+  place: Place;
+}
+export interface SavePlaceResponse {
+  placeId: string;
+}
+export interface DeletePlaceRequest {
+  familyId: string;
+  placeId: string;
+}
+
+/** families/{f}/alerts/{id}. Parents read; written only by the reportLocation function. */
+export interface PlaceAlertDoc {
+  childUid: string;
+  childName: string;
+  placeId: string;
+  placeName: string;
+  placeKind: PlaceKind;
+  kind: 'arrive' | 'leave';
+  /** When the phone took the fix that confirmed the change. */
+  at: number;
+  createdAt: number;
+  /** The phone reported this long after it happened. */
+  late: boolean;
+}
+
+/** Mirrored in functions/src/contract.ts (contract.test.ts). */
+export const LOCATION = {
+  maxAgeMs: 24 * 60 * 60 * 1000,
+  maxFutureMs: 5 * 60 * 1000,
+  maxAccuracyM: 5000,
+  maxSpeedMps: 120,
+} as const;
+
+/** Per-child limit enforced by the reportLocation function. Mirrored in functions/src/contract.ts. */
+export const LOCATION_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 } as const;
+
+/**
+ * How the phone samples while sharing. Balanced accuracy: no continuous high-accuracy GPS.
+ * Time only (distance 0): Android needs both the time and the distance to pass before it delivers
+ * an update, so a distance filter would give a child who walks into a place and then stops no
+ * second fix, and the server needs two in a row. Cost: one fix every 3 minutes even when the phone
+ * is still (about 20 an hour), a little more battery than a distance filter.
+ */
+export const SAMPLING = {
+  timeIntervalMs: 3 * 60 * 1000,
+  distanceIntervalM: 0,
+} as const;
+
+/** When the parent app stops presenting a position as current. */
+export const STALE = {
+  /** Older than this: shown greyed out with its age. */
+  staleAfterMs: 15 * 60 * 1000,
+  /** Older than this: shown as "may be off". */
+  maybeOffAfterMs: 60 * 60 * 1000,
+} as const;
 
 /** Mirrored in functions/src/contract.ts (contract.test.ts). */
 export const PAIRING = {

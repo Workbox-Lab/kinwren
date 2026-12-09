@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   ALLOWED_PERMISSIONS,
   APPS,
+  CHILD_LOCATION,
+  checkChildLocationConfig,
+  checkParentHasNoLocation,
   checkPermissions,
   findTrackedSecrets,
   parseManifestPermissions,
@@ -36,8 +39,21 @@ describe('permission allow-list', () => {
       expect(problems[0]).toMatch(/parent app only reads/);
     }
   });
-  it('the child app does not have location or foreground-service permission yet', () => {
-    for (const p of LOCATION_AND_FGS) expect(checkPermissions([p], 'child'), p).toHaveLength(1);
+  it('the child app is allowed exactly the location and foreground-service permissions', () => {
+    expect([...CHILD_LOCATION].sort()).toEqual([...LOCATION_AND_FGS].sort());
+    for (const p of LOCATION_AND_FGS) expect(checkPermissions([p], 'child'), p).toEqual([]);
+  });
+  it('the child app gets no other location-adjacent permission', () => {
+    for (const p of [
+      'android.permission.ACTIVITY_RECOGNITION',
+      'android.permission.RECEIVE_BOOT_COMPLETED',
+      'android.permission.USE_FULL_SCREEN_INTENT',
+      'android.permission.FOREGROUND_SERVICE_MICROPHONE',
+      'android.permission.FOREGROUND_SERVICE_CAMERA',
+      'android.permission.ACCESS_MEDIA_LOCATION',
+    ]) {
+      expect(checkPermissions([p], 'child'), p).toHaveLength(1);
+    }
   });
   it('a permission added to the child list does not leak into the parent list', () => {
     expect(ALLOWED_PERMISSIONS.parent).not.toBe(ALLOWED_PERMISSIONS.child);
@@ -50,7 +66,6 @@ describe('permission allow-list', () => {
     'android.permission.RECEIVE_SMS',
     'android.permission.BIND_ACCESSIBILITY_SERVICE',
     'android.permission.BIND_VPN_SERVICE',
-    'android.permission.ACCESS_FINE_LOCATION',
     'android.permission.PACKAGE_USAGE_STATS',
   ])('rejects %s in both apps', (p) => {
     expect(checkPermissions([p], 'parent').length).toBe(1);
@@ -88,5 +103,42 @@ describe('tracked secrets', () => {
     expect(
       findTrackedSecrets(['.env.example', '.firebaserc.example', 'google-services.example.json']),
     ).toEqual([]);
+  });
+});
+
+describe('child location configuration (disclosure basics)', () => {
+  const good = {
+    plugins: [
+      ['expo-build-properties', { android: { minSdkVersion: 26, targetSdkVersion: 36 } }],
+      [
+        'expo-location',
+        { isAndroidBackgroundLocationEnabled: true, isAndroidForegroundServiceEnabled: true },
+      ],
+    ],
+  };
+  it('accepts the shipped shape', () => {
+    expect(checkChildLocationConfig(good)).toEqual([]);
+  });
+  it('requires the plugin with background location and the foreground service', () => {
+    expect(checkChildLocationConfig({ plugins: [good.plugins[0]] })).toEqual([
+      'expo-location plugin is missing',
+    ]);
+    const off = { plugins: [good.plugins[0], ['expo-location', {}]] };
+    expect(checkChildLocationConfig(off)).toHaveLength(2);
+  });
+  it('requires minimum Android versions', () => {
+    const low = {
+      plugins: [
+        ['expo-build-properties', { android: { minSdkVersion: 23, targetSdkVersion: 30 } }],
+        good.plugins[1],
+      ],
+    };
+    expect(checkChildLocationConfig(low)).toHaveLength(2);
+    expect(checkChildLocationConfig({ plugins: [good.plugins[1]] })).toHaveLength(2);
+  });
+  it('the parent app may not use the location or task-manager plugins', () => {
+    expect(checkParentHasNoLocation({ plugins: ['expo-router'] })).toEqual([]);
+    expect(checkParentHasNoLocation({ plugins: [['expo-location', {}]] })).toHaveLength(1);
+    expect(checkParentHasNoLocation({ plugins: ['expo-task-manager'] })).toHaveLength(1);
   });
 });

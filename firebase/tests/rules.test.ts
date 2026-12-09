@@ -344,3 +344,111 @@ describe('a removed member is denied everything at once', () => {
     await assertFails(getDocs(collection(as('mum'), `families/${F}/members`)));
   });
 });
+
+describe('location, places and place alerts (functions write, clients only read)', () => {
+  const latest = (f = F, uid = 'kid') => `families/${f}/members/${uid}/location/latest`;
+  const fix = { lat: 1, lng: 2, accuracy: 10, speed: null, battery: 80, ts: 1, receivedAt: 1 };
+
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await setDoc(doc(db, latest()), fix);
+      await setDoc(doc(db, latest('fam2', 'kid2')), fix);
+      await setDoc(doc(db, `families/${F}/places/home`), {
+        name: 'Home',
+        kind: 'home',
+        lat: 1,
+        lng: 2,
+        radiusM: 150,
+      });
+      await setDoc(doc(db, `families/fam2/places/home`), { name: 'Other home' });
+      await setDoc(doc(db, `families/${F}/alerts/a1`), { childUid: 'kid', kind: 'arrive', at: 1 });
+      await setDoc(doc(db, `families/fam2/alerts/a1`), { childUid: 'kid2', kind: 'arrive', at: 1 });
+      await setDoc(doc(db, `families/${F}/members/kid/internal/places`), { home: {} });
+    });
+  });
+
+  it('a parent and the child read the latest position; a sibling, a stranger and another family do not', async () => {
+    await assertSucceeds(getDoc(doc(as('mum'), latest())));
+    await assertSucceeds(getDoc(doc(as('kid'), latest())));
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), `families/${F}/members/kid3`), {
+        role: 'child',
+        displayName: 'Sib',
+        joinedAt: 1,
+      });
+    });
+    await assertFails(getDoc(doc(as('kid3'), latest())));
+    await assertFails(getDoc(doc(as('stranger'), latest())));
+    await assertFails(getDoc(doc(as('dad'), latest())));
+    await assertFails(getDoc(doc(as('mum'), latest('fam2', 'kid2'))));
+    await assertFails(getDoc(doc(as('kid'), latest('fam2', 'kid2'))));
+    await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), latest())));
+  });
+
+  it('no client can write the latest position: not the child, a parent, a stranger or another family', async () => {
+    for (const uid of ['kid', 'mum', 'stranger', 'dad']) {
+      await assertFails(setDoc(doc(as(uid), latest()), fix));
+      await assertFails(updateDoc(doc(as(uid), latest()), { lat: 5 }));
+      await assertFails(deleteDoc(doc(as(uid), latest())));
+    }
+    // Nor can a child create history under the location path.
+    await assertFails(setDoc(doc(as('kid'), `families/${F}/members/kid/location/h1`), fix));
+    await assertFails(setDoc(doc(as('kid'), `families/${F}/members/kid/location/latest`), fix));
+  });
+
+  it('a removed child and a removed parent cannot read the position', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await deleteDoc(doc(ctx.firestore(), `families/${F}/members/kid`));
+      await deleteDoc(doc(ctx.firestore(), `families/${F}/members/mum`));
+    });
+    await assertFails(getDoc(doc(as('kid'), latest())));
+    await assertFails(getDoc(doc(as('mum'), latest())));
+  });
+
+  it('places are readable by every member of that family only, and never writable by a client', async () => {
+    const p = `families/${F}/places/home`;
+    await assertSucceeds(getDoc(doc(as('mum'), p)));
+    await assertSucceeds(getDoc(doc(as('kid'), p)));
+    await assertSucceeds(getDocs(collection(as('kid'), `families/${F}/places`)));
+    await assertFails(getDoc(doc(as('stranger'), p)));
+    await assertFails(getDoc(doc(as('mum'), 'families/fam2/places/home')));
+    await assertFails(getDocs(collection(as('mum'), 'families/fam2/places')));
+    for (const uid of ['mum', 'kid']) {
+      await assertFails(setDoc(doc(as(uid), `families/${F}/places/new`), { name: 'x' }));
+      await assertFails(updateDoc(doc(as(uid), p), { radiusM: 5 }));
+      await assertFails(deleteDoc(doc(as(uid), p)));
+    }
+  });
+
+  it('place alerts are parent-only to read, in their own family, and never client-writable', async () => {
+    const a = `families/${F}/alerts/a1`;
+    await assertSucceeds(getDoc(doc(as('mum'), a)));
+    await assertSucceeds(getDocs(collection(as('mum'), `families/${F}/alerts`)));
+    await assertFails(getDoc(doc(as('kid'), a)));
+    await assertFails(getDoc(doc(as('stranger'), a)));
+    await assertFails(getDoc(doc(as('mum'), 'families/fam2/alerts/a1')));
+    await assertFails(getDocs(collection(as('mum'), 'families/fam2/alerts')));
+    await assertFails(getDocs(collectionGroup(as('mum'), 'alerts')));
+    // Forged alerts: a child or parent cannot create, edit or delete.
+    for (const uid of ['kid', 'mum']) {
+      await assertFails(
+        setDoc(doc(as(uid), `families/${F}/alerts/forged`), { childUid: 'kid', kind: 'leave' }),
+      );
+      await assertFails(updateDoc(doc(as(uid), a), { kind: 'leave' }));
+      await assertFails(deleteDoc(doc(as(uid), a)));
+    }
+  });
+
+  it('the server-side tracking state is unreadable and unwritable for every client', async () => {
+    const p = `families/${F}/members/kid/internal/places`;
+    for (const uid of ['kid', 'mum']) {
+      await assertFails(getDoc(doc(as(uid), p)));
+      await assertFails(setDoc(doc(as(uid), p), { home: { status: 'inside' } }));
+    }
+  });
+
+  it('the child can still read what the parent sees about its own location state', async () => {
+    await assertSucceeds(getDoc(doc(as('kid'), `families/${F}/members/kid/monitoring/state`)));
+  });
+});
