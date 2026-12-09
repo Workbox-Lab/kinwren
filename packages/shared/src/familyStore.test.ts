@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createFamilyStore } from './familyStore';
-import { handleMembershipLost, watchMembership, type FamilyStorage } from './membership';
+import {
+  handleMembershipLost,
+  registerMonitoringTask,
+  watchMembership,
+  type FamilyStorage,
+} from './membership';
 
 function memoryStorage(initial: string | null = null) {
   let value = initial;
@@ -75,5 +80,32 @@ describe('family id survives an app restart (review F-1)', () => {
     store.subscribe(listener);
     await store.set('fam2');
     expect(listener).toHaveBeenCalled();
+  });
+});
+
+describe('a parent removed from the family (review follow-up 3)', () => {
+  it('clears the saved family id, stops registered listeners, removes the token and signs out', async () => {
+    const disk = memoryStorage('fam1');
+    const store = createFamilyStore(disk.storage);
+    await store.init();
+    const order: string[] = [];
+    const unregister = registerMonitoringTask(
+      'parent-listeners',
+      () => void order.push('listeners'),
+    );
+    const seen: (string | null)[] = [];
+    store.subscribe(() => seen.push(store.get()));
+
+    const result = await handleMembershipLost({
+      removeDeviceToken: async () => void order.push('token'),
+      signOut: async () => void order.push('signout'),
+    });
+    unregister();
+
+    expect(order).toEqual(['listeners', 'token', 'signout']);
+    expect(store.get()).toBeNull();
+    expect(disk.peek()).toBeNull();
+    expect(seen).toEqual([null]); // screens re-render with no family selected
+    expect(result.failedSteps).toEqual([]);
   });
 });

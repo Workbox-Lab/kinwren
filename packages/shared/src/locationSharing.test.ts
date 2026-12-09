@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   DISCLOSURE,
+  createStartGate,
+  mergePermissions,
+  tryStart,
   SERVICE_NOTIFICATION,
   describeSharing,
   handleLocationBatch,
@@ -28,7 +31,7 @@ function deps(over: Partial<UploadDeps> & { member?: MemberRead } = {}) {
     getFamilyId: async () => 'fam',
     getGuard: async () => 'fam',
     getUid: async () => 'kid',
-    permissions: async () => ({ foreground: true, background: true }),
+    permissions: async () => ({ foreground: true, background: true, notifications: true }),
     readMember: async () => over.member ?? 'exists',
     onLost: async () => void calls.push('lost'),
     battery: async () => 64,
@@ -106,9 +109,13 @@ describe('handleLocationBatch: checks before every write', () => {
     expect(calls).toContain('stop');
   });
   it.each([
-    ['background revoked', { foreground: true, background: false }],
-    ['foreground revoked', { foreground: false, background: false }],
-    ['approximate/foreground only', { foreground: false, background: true }],
+    ['background revoked', { foreground: true, background: false, notifications: true }],
+    ['foreground revoked', { foreground: false, background: false, notifications: true }],
+    ['approximate/foreground only', { foreground: false, background: true, notifications: true }],
+    [
+      'notifications revoked (Android then hides the sharing notice)',
+      { foreground: true, background: true, notifications: false },
+    ],
   ])('stops and tells the parents sharing is off when %s', async (_n, perms) => {
     const { d, calls } = deps({ permissions: async () => perms });
     expect(await handleLocationBatch(d, [sample(T)])).toEqual({
@@ -120,7 +127,7 @@ describe('handleLocationBatch: checks before every write', () => {
   });
   it('stops cleanly when a permission change cannot be written (offline)', async () => {
     const { d } = deps({
-      permissions: async () => ({ foreground: true, background: false }),
+      permissions: async () => ({ foreground: true, background: false, notifications: true }),
       setLocationState: async () => Promise.reject(new Error('offline')),
     });
     await expect(handleLocationBatch(d, [sample(T)])).resolves.toMatchObject({ kind: 'stopped' });
@@ -251,9 +258,9 @@ describe('permission order and child-facing status', () => {
       headline: 'Sharing with your family',
     });
   });
-  it('says plainly that parents control sharing and that it is best effort', () => {
+  it('says plainly how a parent stops sharing and that it is best effort', () => {
     const text = describeSharing(flow(), null, T).detail;
-    expect(text).toMatch(/parents control/i);
+    expect(text).toMatch(/removing this phone from the family/i);
     expect(text).toMatch(/best effort/i);
     expect(text).toMatch(/Waiting for the first position/);
   });
@@ -277,6 +284,22 @@ describe('disclosure and notification wording', () => {
     expect(all).toMatch(/Your parents can see this/);
     expect(all).toMatch(/Only the latest position is kept/);
   });
+  it('does not claim a parent switch or a notice that cannot be hidden', () => {
+    expect(all).not.toMatch(/parents? (choose|control)/i);
+    expect(all).not.toMatch(/cannot be hidden|can't be hidden|always on/i);
+    expect(DISCLOSURE.body.join(' ')).toMatch(/removing this phone from the family/);
+  });
+  it('says what turning off notifications or using the Task Manager does', () => {
+    const t = DISCLOSURE.body.join(' ');
+    expect(t).toMatch(/notifications/);
+    expect(t).toMatch(/Task Manager/);
+    expect(t).toMatch(/does not start again until you open Kinwren/);
+  });
+  it('the sharing status does not claim parent control either', () => {
+    const d = describeSharing(flow(), T, T).detail;
+    expect(d).not.toMatch(/parents? (choose|control)/i);
+    expect(d).toMatch(/removing this phone from the family/);
+  });
   it('states the non-goals and makes no emergency or guarantee claim', () => {
     expect(all).toMatch(/does not listen, record audio or video, or take screenshots/);
     expect(all).not.toMatch(/emergency|guarantee|always|alerted/i);
@@ -284,5 +307,50 @@ describe('disclosure and notification wording', () => {
   it('the foreground notification names Kinwren and what is shared', () => {
     expect(SERVICE_NOTIFICATION.title).toMatch(/Kinwren is sharing/);
     expect(SERVICE_NOTIFICATION.title).toMatch(/location/);
+  });
+});
+
+describe('start loop regression (review M3)', () => {
+  const p = { foreground: true, background: true, notifications: true };
+  it('equal permission values keep the same object, so state set from them does not re-render', () => {
+    expect(mergePermissions(p, { ...p })).toBe(p);
+    const changed = { ...p, background: false };
+    expect(mergePermissions(p, changed)).toBe(changed);
+  });
+  it('allows one start attempt per foreground', () => {
+    const gate = createStartGate();
+    expect(gate.take()).toBe(true);
+    for (let i = 0; i < 5; i++) expect(gate.take()).toBe(false); // a failed start and refreshes
+    gate.reset(); // app comes to the front again
+    expect(gate.take()).toBe(true);
+  });
+  it('a start that throws clears the guard and reports failure, without throwing', async () => {
+    const clearGuard = vi.fn(async () => undefined);
+    const out = await tryStart({
+      start: () => Promise.reject(new Error('fgs refused')),
+      clearGuard,
+    });
+    expect(out).toBe('failed');
+    expect(clearGuard).toHaveBeenCalledTimes(1);
+  });
+  it('a start that works leaves the guard alone', async () => {
+    const clearGuard = vi.fn(async () => undefined);
+    expect(await tryStart({ start: async () => undefined, clearGuard })).toBe('started');
+    expect(clearGuard).not.toHaveBeenCalled();
+  });
+  it('still reports failure when clearing the guard also fails', async () => {
+    const out = await tryStart({
+      start: () => Promise.reject(new Error('x')),
+      clearGuard: () => Promise.reject(new Error('y')),
+    });
+    expect(out).toBe('failed');
+  });
+});
+
+describe('sampling policy (arrive after stopping)', () => {
+  it('uses time only: a distance filter would stop updates for a child who stands still', async () => {
+    const { SAMPLING } = await import('./schema');
+    expect(SAMPLING.distanceIntervalM).toBe(0);
+    expect(SAMPLING.timeIntervalMs).toBeLessThanOrEqual(5 * 60_000);
   });
 });

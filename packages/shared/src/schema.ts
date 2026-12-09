@@ -188,10 +188,16 @@ export const LOCATION = {
 /** Per-child limit enforced by the reportLocation function. Mirrored in functions/src/contract.ts. */
 export const LOCATION_LIMIT = { max: 20, windowMs: 10 * 60 * 1000 } as const;
 
-/** How the phone samples while sharing. Balanced accuracy: no continuous high-accuracy GPS. */
+/**
+ * How the phone samples while sharing. Balanced accuracy: no continuous high-accuracy GPS.
+ * Time only (distance 0): Android needs both the time and the distance to pass before it delivers
+ * an update, so a distance filter would give a child who walks into a place and then stops no
+ * second fix, and the server needs two in a row. Cost: one fix every 3 minutes even when the phone
+ * is still (about 20 an hour), a little more battery than a distance filter.
+ */
 export const SAMPLING = {
   timeIntervalMs: 3 * 60 * 1000,
-  distanceIntervalM: 100,
+  distanceIntervalM: 0,
 } as const;
 
 /** When the parent app stops presenting a position as current. */

@@ -1,8 +1,11 @@
 import {
+  EmptyState,
   initFamilySession,
   initFirebase,
   runtimeConfigFromExpo,
   useDeviceTokenSync,
+  useFamilySession,
+  useMembershipGuard,
 } from '@kinwren/shared';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -22,6 +25,13 @@ export default function RootLayout() {
     );
   }, []);
   useDeviceTokenSync();
+  // If a parent removes this parent from the family, clear the saved family id, remove the
+  // notification token and sign out. Returning the message below unmounts the screens, which
+  // stops their Firestore listeners.
+  const removedMessage = useMembershipGuard(useFamilySession());
+  if (removedMessage) {
+    return <EmptyState title="Removed from the family" body={removedMessage} />;
+  }
   return (
     <>
       <StatusBar style="dark" />

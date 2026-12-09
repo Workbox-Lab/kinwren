@@ -83,6 +83,16 @@ describe('arrive and leave', () => {
   });
 });
 
+describe('arriving and then standing still (time-only sampling)', () => {
+  it('confirms the arrival from fixes at the 3 minute interval with the phone not moving', () => {
+    const { kinds } = run([home], [fix(900, 0), fix(900, 3), fix(60, 6), fix(60, 9), fix(60, 12)]);
+    expect(kinds).toEqual(['arrive:home']);
+  });
+  it('one fix inside and then nothing (a distance filter) never alerts', () => {
+    expect(run([home], [fix(900, 0), fix(900, 3), fix(60, 6)]).kinds).toEqual([]);
+  });
+});
+
 describe('flapping and noise', () => {
   const inside = [fix(10, 0), fix(10, 3)];
   it('one stray fix outside does not raise a leave', () => {

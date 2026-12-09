@@ -42,9 +42,11 @@ Never collected, now or later: microphone, camera, screen capture, SMS or messag
 - Account and membership: kept until a parent removes the member or the family is deleted.
 - Pairing codes: usable for 15 minutes and once. The hashed record is removed by a Firestore TTL policy, normally within about a day after it expires (TTL deletion is not immediate, and it only runs once the deployer has deployed the policy). The code itself is never stored.
 - Failed-attempt counters: removed by the same TTL policy.
+- Family id on a parent phone: the parent app saves the family id (`kinwren.familyId`, `expo-secure-store`) to know which family to show. It is deleted when the parent is removed from the family and the app notices (same handler as the child).
 - Family id on the child phone: saved in the phone's keystore-backed storage (`expo-secure-store`) so the app can check at start whether it was removed. Deleted when the child is removed or signs out through the removal handler. It stays if the app is uninstalled only until Android clears app data.
 - Notification token: replaced on refresh and deleted on sign-out or member removal. A phone that is offline at sign-out keeps its record until the next sign-in or removal.
-- Location: only the latest position is kept and each new one overwrites it. Nothing is kept as history. The phone sends one position every few minutes or about every 100 m, and at most 20 per 10 minutes are accepted. When a parent removes the child, the position is deleted.
+- Location: only the latest position is kept and each new one overwrites it. Nothing is kept as history. The phone sends one position about every 3 minutes while sharing runs, even when it is still (needed so that arriving at a place and then staying put is noticed), and at most 20 per 10 minutes are accepted. When a parent removes the child, the position is deleted. Other child-written data (monitoring state, activity) is bounded in size and keys by the rules but not in rate.
+- Place alert notifications show the child's name and the place name, so they can appear on a parent's locked screen. An alert is stored before it is sent; if the push fails the alert stays in the Alerts tab but is not pushed again.
 - Place alerts: deleted after about 30 days by a Firestore TTL policy (not immediate, and only once the policy is deployed).
 - Planned data ( activity, check-ins, usage): each will have a fixed retention and will be removed by a Firestore TTL policy. Defaults are set when each feature ships and recorded in the inventory first.
 

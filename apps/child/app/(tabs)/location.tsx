@@ -19,6 +19,13 @@ export default function LocationScreen() {
           <Text style={styles.body}>{s.status.detail}</Text>
         </View>
 
+        {s.startFailed && (
+          <Text style={styles.body}>
+            Android did not let Kinwren start sharing. Nothing is shared. Open the app again to
+            retry.
+          </Text>
+        )}
+
         {s.step === 'disclosure' && (
           <View style={styles.card}>
             <Text style={styles.title}>{DISCLOSURE.title}</Text>

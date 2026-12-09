@@ -25,6 +25,7 @@ import {
 } from '@kinwren/shared';
 import * as Battery from 'expo-battery';
 import * as Location from 'expo-location';
+import { PermissionsAndroid } from 'react-native';
 import * as TaskManager from 'expo-task-manager';
 import { familyStorage } from './familyStorage';
 import { sharingGuard } from './sharingGuard';
@@ -45,13 +46,18 @@ export async function stopSharing() {
   await sharingGuard.clear();
 }
 
-/** Real OS permission state. Approximate-only location counts as not granted: places need precise fixes. */
+/**
+ * Real OS permission state. Approximate-only location counts as not granted: places need precise
+ * fixes. Notifications count too: without them Android does not show the sharing notice.
+ */
 export async function readPermissions() {
-  const [fg, bg] = await Promise.all([
+  const [fg, bg, notifications] = await Promise.all([
     Location.getForegroundPermissionsAsync(),
     Location.getBackgroundPermissionsAsync(),
+    PermissionsAndroid.check('android.permission.POST_NOTIFICATIONS').catch(() => false),
   ]);
   return {
+    notifications,
     foreground: fg.granted && fg.android?.accuracy !== 'coarse',
     background: bg.granted,
   };

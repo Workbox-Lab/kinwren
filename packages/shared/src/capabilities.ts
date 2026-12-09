@@ -53,7 +53,7 @@ export const CAPABILITIES: readonly Capability[] = [
     id: 'location',
     title: 'Location',
     childText:
-      'Your parents can see where this phone is, how fast it is moving and its battery level, even when the app is closed. Your parents choose this, and a notification shows while it is on.',
+      'Your parents can see where this phone is, how fast it is moving and its battery level, even when the app is closed. There is no pause button. A parent can stop it by removing this phone from the family. A notification shows while it is on.',
     visibleTo: 'child-and-parents',
     androidPermission: 'android.permission.ACCESS_FINE_LOCATION',
     availability: 'built',

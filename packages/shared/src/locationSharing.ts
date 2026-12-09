@@ -12,7 +12,7 @@ export const DISCLOSURE = {
   body: [
     'Kinwren collects this phone\u2019s location, including when the app is closed or not in use, so that your parents can see where it is, how fast it is moving and its battery level.',
     'Your parents can see this. Nobody outside your family can. Only the latest position is kept. Kinwren does not store a route history.',
-    'Your parents choose whether this is on. While it is on, Android shows a notification that cannot be hidden. If you turn location off in Android settings, Kinwren stops and shows your parents that sharing is off.',
+    'There is no pause button in Kinwren. A parent can stop this by removing this phone from the family. While sharing is on, Android shows a notification. If you turn off location or notifications for Kinwren in Android settings, or stop Kinwren from the Android Task Manager, sharing stops, your parents see that it is off, and it does not start again until you open Kinwren and start it.',
     'Kinwren does not listen, record audio or video, or take screenshots.',
   ],
   accept: 'I understand, continue',
@@ -37,6 +37,8 @@ export type BatchOutcome =
 export interface PermissionState {
   foreground: boolean;
   background: boolean;
+  /** Notifications allowed. Without them Android does not show the sharing notice, so sharing stops. */
+  notifications: boolean;
 }
 
 export interface LocationSample {
@@ -96,7 +98,9 @@ export async function handleLocationBatch(
   if (!uid) return stop('signed_out');
 
   const perms = await deps.permissions();
-  if (!perms.foreground || !perms.background) return stop('permission_revoked');
+  if (!perms.foreground || !perms.background || !perms.notifications) {
+    return stop('permission_revoked');
+  }
 
   const lost = await verifyMembership({
     readMember: () => deps.readMember(familyId, uid),
@@ -226,8 +230,50 @@ export function describeSharing(
       return {
         capability: 'on',
         headline: 'Sharing with your family',
-        detail: `${sent} Your parents control this. ${limits}`,
+        detail: `${sent} A parent can stop it by removing this phone from the family. ${limits}`,
       };
     }
+  }
+}
+
+/** Same permission values give back the same object, so state set from them does not re-render. */
+export function mergePermissions(prev: PermissionState, next: PermissionState): PermissionState {
+  return prev.foreground === next.foreground &&
+    prev.background === next.background &&
+    prev.notifications === next.notifications
+    ? prev
+    : next;
+}
+
+/**
+ * Allows one start attempt per time the app comes to the front. A start that throws (for example
+ * Android refuses the foreground service) must not be retried in a loop.
+ */
+export function createStartGate() {
+  let used = false;
+  return {
+    /** True once per foreground; false until reset(). */
+    take(): boolean {
+      if (used) return false;
+      used = true;
+      return true;
+    },
+    reset() {
+      used = false;
+    },
+  };
+}
+
+/** Starts sharing. When the start throws, the task guard is cleared so nothing half-started stays. */
+export async function tryStart(deps: {
+  start: () => Promise<void>;
+  clearGuard: () => Promise<void>;
+}): Promise<'started' | 'failed'> {
+  try {
+    await deps.start();
+    return 'started';
+  } catch {
+    await deps.clearGuard().catch(() => undefined);
+    return 'failed';
   }
 }

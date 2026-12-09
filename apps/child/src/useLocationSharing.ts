@@ -1,15 +1,19 @@
 import {
+  createStartGate,
   describeSharing,
+  mergePermissions,
   nextStep,
+  tryStart,
   setLocationCapability,
   useFamilySession,
   waitForUid,
   type CapabilityState,
   type FlowInput,
+  type PermissionState,
   type SharingStatus,
 } from '@kinwren/shared';
 import * as Location from 'expo-location';
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { AppState, Linking, PermissionsAndroid } from 'react-native';
 import {
   isSharingRunning,
@@ -26,6 +30,8 @@ export interface LocationSharing {
   flow: FlowInput;
   status: SharingStatus;
   step: ReturnType<typeof nextStep>;
+  /** True when Android refused to start the sharing service on the last try. */
+  startFailed: boolean;
   /** Mirrors the capability the child card shows. */
   capability: CapabilityState;
   acceptDisclosure: () => void;
@@ -37,42 +43,63 @@ export interface LocationSharing {
 
 /**
  * State and actions for the Location screen. There is deliberately no stop or pause action: the
- * parents control sharing (docs/DECISIONS.md). Permissions are re-read whenever the app comes to
+ * a parent ends sharing by removing the phone from the family (docs/DECISIONS.md). Permissions are re-read whenever the app comes to
  * the front, because the child can change them in Android settings at any time.
  */
 export function useLocationSharing(): LocationSharing {
   const familyId = useFamilySession();
   const [disclosureAccepted, setAccepted] = useState(false);
-  const [perm, setPerm] = useState({ notifications: false, foreground: false, background: false });
+  const [perm, setPerm] = useState<PermissionState>({
+    notifications: false,
+    foreground: false,
+    background: false,
+  });
   const [running, setRunning] = useState(false);
+  const [startFailed, setStartFailed] = useState(false);
+  const gate = useRef(createStartGate());
   const upload = useSyncExternalStore(subscribeUpload, lastUpload);
 
   const refresh = useCallback(async () => {
-    const [notifications, os, started] = await Promise.all([
-      PermissionsAndroid.check(NOTIFICATIONS).catch(() => false),
-      readPermissions().catch(() => ({ foreground: false, background: false })),
+    const [os, started] = await Promise.all([
+      readPermissions().catch(() => ({
+        foreground: false,
+        background: false,
+        notifications: false,
+      })),
       isSharingRunning(),
     ]);
-    setPerm({ notifications, ...os });
+    // Keep the same object when nothing changed, so the resume effect below is not re-run.
+    setPerm((prev) => mergePermissions(prev, os));
     setRunning(started);
   }, []);
 
   useEffect(() => {
     void refresh();
-    const sub = AppState.addEventListener('change', (s) => s === 'active' && void refresh());
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s !== 'active') return;
+      gate.current.reset(); // one start attempt each time the app comes to the front
+      void refresh();
+    });
     return () => sub.remove();
   }, [refresh, familyId]);
 
   // After a phone restart or a killed app, sharing resumes only when the child opens the app
   // (Android does not let a location service start from the background). Resume if it was on.
+  // At most one attempt per foreground: a refused start is not retried in a loop.
+  const { notifications, foreground, background } = perm;
   useEffect(() => {
-    if (!familyId || running || !perm.notifications || !perm.foreground || !perm.background) return;
+    if (!familyId || running || !notifications || !foreground || !background) return;
+    if (!gate.current.take()) return;
     void sharingGuard.get().then(async (guard) => {
       if (guard !== familyId) return;
-      await startSharing(familyId).catch((e) => console.warn('Resume failed:', e));
+      const result = await tryStart({
+        start: () => startSharing(familyId),
+        clearGuard: () => sharingGuard.clear(),
+      });
+      setStartFailed(result === 'failed');
       await refresh();
     });
-  }, [familyId, running, perm, refresh]);
+  }, [familyId, running, notifications, foreground, background, refresh]);
 
   const flow: FlowInput = {
     paired: familyId != null,
@@ -102,9 +129,15 @@ export function useLocationSharing(): LocationSharing {
         break;
       case 'ready': {
         if (!familyId) break;
-        await startSharing(familyId);
-        const uid = await waitForUid(3000);
-        if (uid) await setLocationCapability(familyId, uid, 'on').catch(() => undefined);
+        const result = await tryStart({
+          start: () => startSharing(familyId),
+          clearGuard: () => sharingGuard.clear(),
+        });
+        setStartFailed(result === 'failed');
+        if (result === 'started') {
+          const uid = await waitForUid(3000);
+          if (uid) await setLocationCapability(familyId, uid, 'on').catch(() => undefined);
+        }
         break;
       }
       default:
@@ -117,6 +150,7 @@ export function useLocationSharing(): LocationSharing {
     flow,
     status,
     step: nextStep(flow),
+    startFailed,
     capability: status.capability,
     acceptDisclosure: () => setAccepted(true),
     advance,
