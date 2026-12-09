@@ -32,7 +32,8 @@ coverage/
 .expo/
 android/
 apps/*/android/
-google-services.json
+google-services*.json
+!google-services.example.json
 GoogleService-Info.plist
 service-account*.json
 *-adminsdk-*.json

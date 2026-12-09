@@ -219,3 +219,7 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **One id, one kind.** Reusing an id with a different kind (for example an `ok` id for an SOS) is `failed-precondition` and creates nothing, so a client bug cannot be told "accepted" for the wrong record.
 
 **Tests added.** The in-transaction child recheck (a child removed after the first read is denied, leaves no signal or alert and gets the attempt refunded), the retry cases above, and real `onCall` wrapper tests for `sendSignal` and `ackSignal` in `callables.test.ts`. App Check, the HTTP layer and ID-token verification are still not covered.
+
+## 25. Android toolchain alignment (compileSdk 37, Kotlin 2.4.0)
+
+`@react-native-firebase/auth` 27.2 pulls `firebase-auth` 25.0.0, whose Kotlin metadata is 2.4.0. Expo SDK 58 and React Native 0.88 build with Kotlin 2.2.0, which cannot read it. Both apps now set `kotlinVersion: '2.4.0'` in `expo-build-properties`, which is the same version React Native Firebase itself defaults to. No `-Xskip-metadata-version-check` or other bypass is used. Several Expo 58 modules also require `compileSdk` 37, so `compileSdkVersion` is 37 while `targetSdkVersion` stays 36 (target behaviour is unchanged). `.gitignore` now covers `google-services*.json` except `google-services.example.json`.

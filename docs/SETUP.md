@@ -7,6 +7,7 @@ Each deployer uses their own Firebase project. Nothing in this repository points
 - Node 20 or newer, npm 10 or newer
 - JDK 21 or newer (the Firebase emulators require it)
 - Android Studio with an emulator or a device, for development builds
+- Android SDK Platform 37 (`sdkmanager "platforms;android-37.0"`). The apps compile against API 37 because current Expo modules require it; they still target API 36.
 - A Google account and a Firebase project
 
 ## 1. Create your Firebase project
@@ -55,6 +56,8 @@ npx expo start --dev-client
 ```
 
 `npm run prebuild:check` generates both manifests with a throwaway `google-services.json` and verifies each app's permission allow-list and prints the manifest permission lists. It needs no Firebase project.
+
+Real `google-services*.json` copies (for example `google-services-parent.json`) are git-ignored; only `google-services.example.json` is tracked. Keep real files out of the repo regardless.
 
 For App Check on a development build, run the app once, copy the debug token it logs, register it in the Firebase console, and put it in `.env` as `EXPO_PUBLIC_APP_CHECK_DEBUG_TOKEN`.
 
