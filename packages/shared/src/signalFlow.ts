@@ -18,6 +18,7 @@ import { SIGNAL_COPY } from './signalCopy';
 // when the press becomes a queued entry and when that entry may be cancelled.
 //
 //   idle    --pressIn-->                 arming
+//   idle    --arm (screen reader)-->     armed       effect: enqueue (no hold; same cancel window)
 //   arming  --pressOut before holdMs-->  idle        (a short tap sends nothing)
 //   arming  --tick at holdMs-->          armed       effect: enqueue
 //   armed   --queued (new)-->            armed       cancel window runs
@@ -37,6 +38,8 @@ export type ArmState =
 export type ArmEvent =
   | { t: 'pressIn'; now: number }
   | { t: 'pressOut'; now: number }
+  /** Screen-reader action: arms at once (no hold), then the same cancel window runs. */
+  | { t: 'arm'; now: number }
   | { t: 'tick'; now: number }
   | { t: 'cancel'; now: number }
   /** The queue answered the `enqueue` effect. `created` false means an earlier press was reused. */
@@ -57,6 +60,9 @@ export function armStep(
   const none: ArmEffect = { e: 'none' };
   switch (state.s) {
     case 'idle':
+      if (event.t === 'arm') {
+        return { state: { s: 'armed', armedAt: event.now, id: null }, effect: { e: 'enqueue' } };
+      }
       return event.t === 'pressIn'
         ? { state: { s: 'arming', since: event.now }, effect: none }
         : { state, effect: none };

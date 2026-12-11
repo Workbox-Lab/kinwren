@@ -34,6 +34,21 @@ const TABLE: Row[] = [
   ['idle ignores a release', IDLE, { t: 'pressOut', now: T }, IDLE, 'none'],
   ['idle ignores a tick', IDLE, { t: 'tick', now: T }, IDLE, 'none'],
   ['idle ignores a cancel', IDLE, { t: 'cancel', now: T }, IDLE, 'none'],
+  [
+    'the screen-reader action arms at once and enqueues',
+    IDLE,
+    { t: 'arm', now: T },
+    { s: 'armed', armedAt: T, id: null },
+    'enqueue',
+  ],
+  [
+    'the action while arming or armed changes nothing',
+    ARMED,
+    { t: 'arm', now: T + HOLD + 5 },
+    ARMED,
+    'none',
+  ],
+  ['the action while holding changes nothing', ARMING, { t: 'arm', now: T + 5 }, ARMING, 'none'],
   ['pressing starts arming', IDLE, { t: 'pressIn', now: T }, ARMING, 'none'],
   ['a tap (released early) sends nothing', ARMING, { t: 'pressOut', now: T + 300 }, IDLE, 'none'],
   [

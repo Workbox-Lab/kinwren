@@ -237,3 +237,39 @@ export function createSender(deps: SenderDeps): Sender {
 
   return { flush, inFlight: () => flying };
 }
+
+export interface SyncDeps {
+  sender: Sender;
+  store: SignalStore;
+  /** Calls `callback` each time the app comes to the front. Returns the unsubscribe function. */
+  onForeground: (callback: () => void) => () => void;
+  /** How often a waiting entry is tried (its own backoff still applies). */
+  tickMs?: number;
+}
+
+/**
+ * Starts the work that sends queued presses: one send now (an app start with a saved press sends
+ * at once, whichever screen is open), one each time the app comes to the front, and a tick while
+ * any entry waits. The child app calls this once from the root layout when signed in and paired,
+ * not from a screen, so a press saved before the app was stopped does not wait for a tab visit.
+ * Returns the function that stops it.
+ */
+export function startSignalSync(deps: SyncDeps): () => void {
+  let waiting = false;
+  void deps.sender.flush(true);
+  const off = deps.onForeground(() => void deps.sender.flush(true));
+  const unsubscribe = deps.store.subscribe((s) => {
+    waiting = s.queue.length > 0;
+  });
+  void deps.store.read().then((s) => {
+    waiting = s.queue.length > 0;
+  });
+  const timer = setInterval(() => {
+    if (waiting) void deps.sender.flush(false);
+  }, deps.tickMs ?? 1000);
+  return () => {
+    off();
+    unsubscribe();
+    clearInterval(timer);
+  };
+}

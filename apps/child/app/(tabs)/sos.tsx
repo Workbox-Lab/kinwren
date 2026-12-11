@@ -99,6 +99,10 @@ export default function SOSScreen() {
 
         {arm.s === 'armed' ? (
           <View style={styles.box}>
+            {/* Read out once when it arms. The visible countdown below changes every second and is not announced. */}
+            <Text accessibilityLiveRegion="polite" style={styles.hidden}>
+              {SIGNAL_COPY.armedAnnounce}
+            </Text>
             <Text style={styles.armed}>
               {cancelLeft != null && arm.id
                 ? SIGNAL_COPY.cancelWindow(cancelLeft)
@@ -115,6 +119,10 @@ export default function SOSScreen() {
             accessibilityRole="button"
             accessibilityLabel={SIGNAL_COPY.holdLabel}
             accessibilityHint="Press and hold for 2 seconds. You then have 5 seconds to cancel."
+            accessibilityActions={[{ name: 'arm', label: SIGNAL_COPY.armActionLabel }]}
+            onAccessibilityAction={(e) => {
+              if (e.nativeEvent.actionName === 'arm') dispatch({ t: 'arm', now: Date.now() });
+            }}
             onPressIn={() => dispatch({ t: 'pressIn', now: Date.now() })}
             onPressOut={() => dispatch({ t: 'pressOut', now: Date.now() })}
             style={[styles.sos, arm.s === 'arming' && styles.holding]}
@@ -149,6 +157,7 @@ export default function SOSScreen() {
 const styles = StyleSheet.create({
   small: { fontSize: 14, color: colors.muted, lineHeight: 20 },
   box: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 8 },
+  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   armed: { fontSize: 16, color: colors.ink, lineHeight: 22 },
   sos: {
     minHeight: 120,

@@ -15,6 +15,7 @@ import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { familyStorage } from '../src/familyStorage';
+import { SignalSync } from '../src/SignalSync';
 // Defines the background location task at module level, before React mounts.
 import '../src/locationTask';
 // Registers the cleaner that forgets queued SOS and check-ins on sign-out and removal.
@@ -71,6 +72,8 @@ export default function RootLayout() {
   return (
     <>
       <StatusBar style="dark" />
+      {/* Sends queued SOS and check-ins from app start, on any screen. */}
+      {route === 'paired' ? <SignalSync /> : null}
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Protected guard={route === 'unpaired'}>
           <Stack.Screen name="pair" />

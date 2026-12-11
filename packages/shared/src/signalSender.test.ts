@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createSender,
   createSignalStore,
+  startSignalSync,
   classifyFailure,
   type QueueStorage,
 } from './signalSender';
 import {
   QUEUE_MAX_AGE_MS,
   cancelEntry,
+  emptyState,
+  fitsStore,
   makeSignalId,
   queuedEntry,
   startSignal,
@@ -435,11 +438,118 @@ describe('send order', () => {
   });
 });
 
+describe('start-up sync (a saved press sends without visiting any tab)', () => {
+  const setup = async () => {
+    const mem = memoryStorage();
+    const server = fakeServer();
+    const first = phone({ server, box: mem });
+    const { id } = await first.press('sos');
+    // The app was stopped. A new process starts and mounts only the sync, no screen.
+    const second = phone({ server, box: mem });
+    let foreground: () => void = () => undefined;
+    let unsubscribed = false;
+    const stop = startSignalSync({
+      sender: second.sender,
+      store: second.store,
+      onForeground: (cb) => {
+        foreground = cb;
+        return () => {
+          unsubscribed = true;
+        };
+      },
+      tickMs: 10,
+    });
+    return { server, second, id, stop, fire: () => foreground(), unsub: () => unsubscribed };
+  };
+
+  it('sends the saved press at start', async () => {
+    const t = await setup();
+    await vi.waitFor(() => expect(t.server.stored.has(t.id)).toBe(true));
+    expect(t.server.pushes).toBe(1);
+    t.stop();
+  });
+
+  it('sends again when the app comes to the front, skipping the backoff', async () => {
+    const t = await setup();
+    await vi.waitFor(() => expect(t.server.stored.has(t.id)).toBe(true));
+    const p = phone();
+    let fire: () => void = () => undefined;
+    p.server.failWith = { code: 'functions/unavailable' };
+    await p.press('pickup');
+    const stop = startSignalSync({
+      sender: p.sender,
+      store: p.store,
+      onForeground: (cb) => ((fire = cb), () => undefined),
+      tickMs: 100_000,
+    });
+    await vi.waitFor(() => expect(p.server.calls.length).toBe(1));
+    p.server.failWith = null;
+    fire();
+    await vi.waitFor(() => expect(p.server.stored.size).toBe(1));
+    stop();
+    t.stop();
+  });
+
+  it('stop removes the foreground listener', async () => {
+    const t = await setup();
+    t.stop();
+    expect(t.unsub()).toBe(true);
+  });
+
+  it('without the sync nothing sends: the sender alone does not start itself', async () => {
+    const mem = memoryStorage();
+    const server = fakeServer();
+    await phone({ server, box: mem }).press('sos');
+    phone({ server, box: mem }); // a new start that mounts no sync
+    await new Promise((r) => setTimeout(r, 30));
+    expect(server.calls).toHaveLength(0);
+  });
+});
+
+describe('the store refuses an oversize state', () => {
+  it('rejects the update and writes nothing', async () => {
+    const mem = memoryStorage();
+    const store = createSignalStore(mem.storage);
+    await store.update(
+      () =>
+        startSignal(emptyState(), { kind: 'ok', familyId: F, uid: U, now: clock, id: newId('ok') })
+          .state,
+    );
+    const before = mem.box.value;
+    const big: SignalState = {
+      v: 1,
+      queue: Array.from({ length: 12 }, (_, i) => ({
+        id: `sos-${'x'.repeat(30)}${i}`,
+        kind: 'sos' as const,
+        familyId: 'f'.repeat(100),
+        uid: 'u'.repeat(100),
+        pressedAt: clock,
+        notBefore: clock,
+        attempts: 0,
+        nextAttemptAt: clock,
+      })),
+      last: {},
+    };
+    expect(fitsStore(big)).toBe(false);
+    await expect(store.update(() => big)).rejects.toThrow(/larger/);
+    expect(mem.box.value).toBe(before);
+    expect((await store.read()).queue).toHaveLength(1);
+  });
+});
+
 describe('wiring in the child app', () => {
   const app = (rel: string) => readFileSync(resolve(__dirname, '../../../apps/child', rel), 'utf8');
   it('registers the queue cleaner for sign-out and removal, and loads it at start', () => {
     expect(app('src/signals.ts')).toContain("registerLocalStateCleaner('signalQueue'");
     expect(app('app/_layout.tsx')).toContain("import '../src/signals';");
+  });
+  it('the root layout mounts the sync once, only when paired, and the screens do not start sending', () => {
+    const layout = app('app/_layout.tsx');
+    expect(layout).toContain("import { SignalSync } from '../src/SignalSync';");
+    expect(layout).toMatch(/route === 'paired' \? <SignalSync \/> : null/);
+    expect(app('src/SignalSync.tsx')).toContain('startSignalSync(');
+    expect(app('src/useSignals.ts')).not.toMatch(/sender\.flush\(/);
+    expect(app('app/(tabs)/sos.tsx')).not.toMatch(/sender\.flush\(/);
   });
   it('sends through the queue, never straight from a screen', () => {
     for (const rel of ['app/(tabs)/sos.tsx', 'app/(tabs)/check-in.tsx', 'src/useSignals.ts']) {

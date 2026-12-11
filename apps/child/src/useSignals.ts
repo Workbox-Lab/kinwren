@@ -13,7 +13,6 @@ import {
   type SignalView,
 } from '@kinwren/shared';
 import { useEffect, useMemo, useState } from 'react';
-import { AppState } from 'react-native';
 import { sender, signalStore } from './signals';
 
 const KINDS: readonly SignalKind[] = ['sos', 'pickup', 'ok'];
@@ -26,8 +25,7 @@ export interface PressView {
 
 /**
  * State for the SOS and check-in screens: the queue on this phone, the status documents the
- * family service wrote, and one view per kind built by describeSignal. Sends what is due when the
- * app comes to the front and every 2 seconds while a press is waiting.
+ * family service wrote, and one view per kind built by describeSignal. Sending is started by SignalSync in the root layout, not here.
  */
 export function useSignals(): { views: Partial<Record<SignalKind, PressView>>; now: number } {
   const familyId = useFamilySession();
@@ -41,26 +39,15 @@ export function useSignals(): { views: Partial<Record<SignalKind, PressView>>; n
     let live = true;
     void signalStore.read().then((s) => live && setState(s));
     const off = signalStore.subscribe(setState);
-    const sub = AppState.addEventListener('change', (a) => {
-      if (a === 'active') void sender.flush(true);
-    });
-    void sender.flush(true);
     return () => {
       live = false;
       off();
-      sub.remove();
     };
   }, []);
 
   const waiting = state.queue.length > 0;
   useEffect(() => {
-    const timer = setInterval(
-      () => {
-        setNow(Date.now());
-        if (waiting) void sender.flush(false);
-      },
-      waiting ? 1000 : 15_000,
-    );
+    const timer = setInterval(() => setNow(Date.now()), waiting ? 1000 : 15_000);
     return () => clearInterval(timer);
   }, [waiting]);
 

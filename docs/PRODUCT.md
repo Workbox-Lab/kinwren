@@ -37,6 +37,7 @@ Record of the owner request: the original brief wanted detailed history hidden f
 - **No escalation.** If no parent acknowledges an SOS or pick-up, nothing is re-sent. After 5 minutes the parent's Alerts tab and the child (since 4b) show "not acknowledged". A server timer that re-notifies is an owner decision and is not built.
 - **A push is not proof a parent saw it.** FCM accepting a message means FCM took it. Notifications can be off, muted, delayed, or never shown to a force-stopped app. Acknowledging on one parent phone does not remove the notification on another.
 - **Enforced app blocking is not promised.** Blocking apps needs an Accessibility service, device administration or a VPN. Google Play restricts all three. The most likely Round 3 outcome is usage reports and parent-set limits with a visible notice, not guaranteed enforcement.
+- **A wrong phone clock can lose an SOS.** The press time comes from the phone and the family service refuses a time more than 5 minutes in the future or more than 24 hours in the past. A child phone with a hand-set clock then ends the press as "not sent" and the child is told to call; it is not retried. Fixing it needs a server change (accept any press time and store the receipt time), which is not done.
 - **Silent-mode and Do Not Disturb override is not promised.** SOS and pick-up pushes use a high-importance channel (`sos_v1`, created by the parent app) that can show a heads-up, but the user controls the channel after it is created, and Android keeps its importance as first created. No full-screen intent and no Do Not Disturb access are used.
 - **Pausing the internet and web-filter categories** need a VPN or DNS layer. Not planned for Rounds 1 or 2.
 - **No history from other apps.** No browser, search, YouTube, TikTok or message history. Android has no public API for it, and Kinwren will not use workarounds.
@@ -93,7 +94,7 @@ Decision 24 has the reasons. What the child sees and does:
 - **Position.** The SOS screen shows the age of the position the family service holds for this phone, or that there is none, and whether sharing is off. The phone never sends a position with an SOS.
 - **Limits.** Per child and hour: 5 SOS, 5 Pick me up, 20 I'm OK. Over the limit the press ends as "not sent" and says the earlier ones are stored.
 - **Sign-out and removal.** The queue is deleted with the family data. A press that was never sent is lost, by design: this phone can no longer send for that family.
-- **Not in 4b.** Re-notify escalation, full-screen intent, Do Not Disturb override, an emergency-number shortcut, parent-to-child messages, a second way to arm SOS for TalkBack users (hold is the only way), sending while the app is stopped.
+- **Not in 4b.** Re-notify escalation, full-screen intent, Do Not Disturb override, an emergency-number shortcut, parent-to-child messages, sending while the app is stopped. For screen-reader users there is an accessibility action "Send SOS (starts the 5 second cancel window)" that arms without the hold; not yet tried with TalkBack (TEST-PLAN I30).
 
 ## Child notice and permission state
 
