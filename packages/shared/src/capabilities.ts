@@ -61,18 +61,20 @@ export const CAPABILITIES: readonly Capability[] = [
   {
     id: 'sos',
     title: 'SOS button',
-    childText: 'When you press SOS, your parents are alerted. Nothing is sent unless you press it.',
+    childText:
+      'Hold the SOS button for 2 seconds, then you have 5 seconds to cancel. It stores an alert for your parents and sends a push to their phones when it can. It is best effort, needs mobile data or Wi-Fi, and does not call emergency services. Nothing is sent unless you hold it.',
     visibleTo: 'child-and-parents',
     androidPermission: null,
-    availability: 'planned',
+    availability: 'built',
   },
   {
     id: 'checkIns',
     title: "Check-ins (I'm OK, Pick me up)",
-    childText: 'Check-ins are sent only when you tap them.',
+    childText:
+      "I'm OK is stored for your parents to see and sends no push. Pick me up is stored and sends a push to their phones. Both are best effort and are sent only when you tap them.",
     visibleTo: 'child-and-parents',
     androidPermission: null,
-    availability: 'planned',
+    availability: 'built',
   },
   {
     id: 'screenTime',

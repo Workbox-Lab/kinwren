@@ -17,6 +17,8 @@ import { useEffect } from 'react';
 import { familyStorage } from '../src/familyStorage';
 // Defines the background location task at module level, before React mounts.
 import '../src/locationTask';
+// Registers the cleaner that forgets queued SOS and check-ins on sign-out and removal.
+import '../src/signals';
 
 export default function RootLayout() {
   useEffect(() => {

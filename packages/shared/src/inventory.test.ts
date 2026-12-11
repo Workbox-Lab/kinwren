@@ -32,3 +32,15 @@ describe('docs/DATA-INVENTORY.md matches capabilities.ts', () => {
     });
   }
 });
+
+describe('Round 4b: SOS and check-ins are live', () => {
+  it('sos and checkIns are built, need no Android permission and are visible to the parents', () => {
+    for (const id of ['sos', 'checkIns'] as const) {
+      const c = CAPABILITIES.find((x) => x.id === id)!;
+      expect(c.availability).toBe('built');
+      expect(c.androidPermission).toBeNull();
+      expect(c.visibleTo).toBe('child-and-parents');
+      expect(rows().get(id)?.[3]).toBe('built');
+    }
+  });
+});
