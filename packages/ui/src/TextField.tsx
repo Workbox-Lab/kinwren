@@ -62,7 +62,7 @@ export function TextField(
             onPress={() => setShown((s) => !s)}
             style={{ paddingHorizontal: theme.spacing.md }}
           >
-            <Icon name="eye" size={22} color={c.muted} />
+            <Icon name={shown ? 'eye' : 'eye-off'} size={22} color={c.muted} />
           </Touchable>
         ) : null}
       </View>

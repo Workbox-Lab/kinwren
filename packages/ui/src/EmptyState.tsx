@@ -39,7 +39,10 @@ export function EmptyState(props: {
           <Circle cx={94} cy={26} r={7} fill={DECORATION.sun} />
           <Circle cx={18} cy={86} r={4} fill={DECORATION.sun} />
         </Svg>
-        <Icon name={props.icon} size={44} color={theme.colors.primary} />
+        {/* A View, not the bare svg: a positioned sibling paints over an unpositioned svg on web. */}
+        <View>
+          <Icon name={props.icon} size={44} color={theme.colors.primary} />
+        </View>
       </View>
       <Text variant="h2" header style={{ textAlign: 'center' }}>
         {props.title}
@@ -47,7 +50,7 @@ export function EmptyState(props: {
       <Text tone="muted" style={{ textAlign: 'center' }}>
         {props.body}
       </Text>
-      {props.children}
+      {props.children ? <View style={{ alignSelf: 'center' }}>{props.children}</View> : null}
     </View>
   );
 }

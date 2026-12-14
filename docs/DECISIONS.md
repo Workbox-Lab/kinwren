@@ -262,7 +262,7 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 
 ## 26. Design system foundation (`@kinwren/ui`)
 
-**One new package, no visible change.** The redesign starts with `packages/ui`: tokens, themes, 16 components and 31 icons, tested under `react-native-web`. It is added beside `packages/shared/src/ui.tsx`, which stays as it is. No screen imports it, no screen file changed, and `userInterfaceStyle`, `expo-system-ui`, the `StatusBar` change and a `ui.tsx` shim are **not** part of this step (they would change what users see: a dark phone would get a dark header over white screens). They move to the shell change. The only app changes are `react-native-svg` (SDK-pinned, `npx expo install`) in both `package.json` files and the lockfile. It adds no permission but needs a new dev-client build per app before a screen can use it.
+**One new package, no visible change.** The redesign starts with `packages/ui`: tokens, themes, 16 components and 32 icons, tested under `react-native-web`. It is added beside `packages/shared/src/ui.tsx`, which stays as it is. No screen imports it, no screen file changed, and `userInterfaceStyle`, `expo-system-ui`, the `StatusBar` change and a `ui.tsx` shim are **not** part of this step (they would change what users see: a dark phone would get a dark header over white screens). They move to the shell change. The only app changes are `react-native-svg` (SDK-pinned, `npx expo install`) in both `package.json` files and the lockfile. It adds no permission but needs a new dev-client build per app before a screen can use it.
 
 **Two personalities, one family.** The parent app keeps forest green, the child app gets teal and rounder shapes and larger body text. Neutrals, status colours, SOS red and type are shared. Light and dark both exist; the apps follow the phone later.
 
@@ -272,7 +272,7 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 
 **SOS Cancel (owner ruling).** Cancel stays a secondary-style button placed away from where the SOS button sat, and the countdown is the focal element, so a second tap on the same spot cannot cancel an SOS by accident. `armStep` is unchanged. `HoldRing` is presentation only and derives progress from props; it has no timer.
 
-**Status cards show every qualifier.** `SignalCard` and `AlertCard` keep all lines visible until a press or alert is finished, and show both the exact and relative time.
+**Status cards show every qualifier.** `SignalCard` and `AlertCard` keep all lines visible until a press or alert is finished, and show both the exact and relative time. A `not_sent` press never folds, because its last line tells the child to call.
 
 **Font scaling.** Only fixed-size chrome is capped (1.3). Body text is never capped.
 

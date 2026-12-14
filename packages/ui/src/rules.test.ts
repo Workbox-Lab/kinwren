@@ -27,21 +27,46 @@ const VISIBLE_PROPS = [
   'title',
   'label',
   'alt',
+  'showLabel',
+  'hideLabel',
+  'closeLabel',
+  'stateLabel',
+  'showDetailsLabel',
+  'hideDetailsLabel',
 ];
+// A destructured or defaulted name that holds words: `showLabel = 'Show'`.
+const WORDY_NAME = /(label|title|placeholder|hint|message|text|body|headline)$/i;
 
-/** JSX text and string-literal values of the props a user or screen reader reads, via the TypeScript parser. */
+/** JSX text, literal values of the props a user or screen reader reads, and string defaults for them, via the TypeScript parser. */
 function hardCodedStrings(file: string, text: string): string[] {
   const sf = ts.createSourceFile(file, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
   const out: string[] = [];
+  const isString = (
+    n: ts.Node | undefined,
+  ): n is ts.StringLiteral | ts.NoSubstitutionTemplateLiteral =>
+    !!n && (ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n));
   const walk = (n: ts.Node) => {
     if (ts.isJsxText(n) && n.text.trim()) out.push(`text: ${n.text.trim()}`);
+    if (ts.isJsxAttribute(n) && VISIBLE_PROPS.includes(n.name.getText()) && n.initializer) {
+      const v = ts.isJsxExpression(n.initializer) ? n.initializer.expression : n.initializer;
+      if (isString(v)) out.push(`${n.name.getText()}="${v.text}"`);
+    }
+    // showLabel = 'Show' in a parameter list, or a default in an object pattern.
+    if (ts.isBindingElement(n) && WORDY_NAME.test(n.name.getText()) && isString(n.initializer)) {
+      out.push(`default ${n.name.getText()} = "${n.initializer.text}"`);
+    }
+    if (ts.isParameter(n) && WORDY_NAME.test(n.name.getText()) && isString(n.initializer)) {
+      out.push(`default ${n.name.getText()} = "${n.initializer.text}"`);
+    }
+    // props.showLabel ?? 'Show' and props.showLabel || 'Show'
     if (
-      ts.isJsxAttribute(n) &&
-      VISIBLE_PROPS.includes(n.name.getText()) &&
-      n.initializer &&
-      ts.isStringLiteral(n.initializer)
+      ts.isBinaryExpression(n) &&
+      (n.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        n.operatorToken.kind === ts.SyntaxKind.BarBarToken) &&
+      isString(n.right) &&
+      WORDY_NAME.test(n.left.getText().split('.').pop() ?? '')
     ) {
-      out.push(`${n.name.getText()}="${n.initializer.text}"`);
+      out.push(`fallback ${n.left.getText()} -> "${n.right.text}"`);
     }
     ts.forEachChild(n, walk);
   };
@@ -66,6 +91,21 @@ describe('ui source: no user-visible string is hard-coded in a component', () =>
     ]);
     expect(hardCodedStrings('x.tsx', 'const a = <Text>{props.title}</Text>;')).toEqual([]);
   });
+
+  it('the scanner catches default words for label props and literal label expressions', () => {
+    expect(
+      hardCodedStrings('x.tsx', "function A({ showLabel = 'Show' }: P) { return null; }"),
+    ).toEqual(['default showLabel = "Show"']);
+    expect(hardCodedStrings('x.tsx', "function A(hideLabel = 'Hide') { return null; }")).toEqual([
+      'default hideLabel = "Hide"',
+    ]);
+    expect(hardCodedStrings('x.tsx', "const a = props.showLabel ?? 'Show';")).toEqual([
+      'fallback props.showLabel -> "Show"',
+    ]);
+    expect(hardCodedStrings('x.tsx', "const a = <T showLabel={'Show'} />;")).toEqual([
+      'showLabel="Show"',
+    ]);
+  });
 });
 
 describe('ui source: layout and colour rules', () => {
@@ -76,6 +116,17 @@ describe('ui source: layout and colour rules', () => {
           /\b(left|right|marginLeft|marginRight|paddingLeft|paddingRight|borderLeftWidth|borderRightWidth|borderLeftColor|borderRightColor)\s*:/g,
         ),
       ].map((m) => `${f}: ${m[1]}`),
+    );
+    expect(bad).toEqual([]);
+  });
+
+  it('does not use fixed left or right text alignment or reversed rows (they break right-to-left)', () => {
+    const bad = sources.flatMap(([f, t]) =>
+      [
+        ...t.matchAll(
+          /textAlign\s*:\s*['"](left|right)['"]|flexDirection\s*:\s*['"]row-reverse['"]|writingDirection/g,
+        ),
+      ].map((m) => `${f}: ${m[0]}`),
     );
     expect(bad).toEqual([]);
   });

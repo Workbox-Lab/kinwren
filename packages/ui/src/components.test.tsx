@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { describeAlert, type AlertWithId } from '../../shared/src/alertsModel';
 import { describeSignal, type SignalViewInput } from '../../shared/src/signalFlow';
 import { SIGNAL } from '../../shared/src/schema';
+import { SIGNAL_COPY } from '../../shared/src/signalCopy';
 import {
   AlertCard,
   Banner,
@@ -222,6 +223,24 @@ describe('qualifier lines stay visible until a press or alert is finished (revie
     expect(screen.getByText(view.lines[1]!)).toBeTruthy();
   });
 
+  it.each(['expired', 'refused', 'invalid', 'dropped', 'limited'] as const)(
+    'a not_sent SOS (%s) shows "call a parent or your local emergency number now" with no tap',
+    (outcome) => {
+      const view = card({
+        ...base,
+        press: { ...press, outcome },
+        server: null,
+        queued: null,
+        sending: false,
+      });
+      expect(view.stage).toBe('not_sent');
+      expect(view.lines).toContain(SIGNAL_COPY.callNow);
+      expect(isTerminalStage(view.stage)).toBe(false);
+      expect(screen.getByText(SIGNAL_COPY.callNow)).toBeTruthy();
+      expect(screen.queryByRole('button', { name: G.detailsShow })).toBeNull();
+    },
+  );
+
   it('shows the exact time and the time since, both', () => {
     card({ ...base, server: server('accepted', true), queued: null, sending: false });
     expect(screen.getByText('14:02:11')).toBeTruthy();
@@ -300,6 +319,11 @@ describe('HoldRing is presentation only (review S5)', () => {
       );
       const svg = () => container.querySelector('svg')!;
       expect(svg().getAttribute('data-progress')).toBe('0.25');
+      // The arc itself: the second circle is dashed over its full length and offset by what is left.
+      const circumference = 2 * Math.PI * ((224 - 8) / 2);
+      const offset = () =>
+        parseFloat(svg().querySelectorAll('circle')[1]!.getAttribute('stroke-dashoffset')!);
+      expect(offset()).toBeCloseTo(circumference * 0.75, 3);
       act(() => {
         vi.advanceTimersByTime(10_000);
       });
@@ -316,6 +340,7 @@ describe('HoldRing is presentation only (review S5)', () => {
         </SafeAreaProvider>,
       );
       expect(svg().getAttribute('data-progress')).toBe('1');
+      expect(offset()).toBeCloseTo(0, 3);
       expect(vi.getTimerCount()).toBe(0);
     } finally {
       vi.useRealTimers();
@@ -336,8 +361,8 @@ describe('HoldRing is presentation only (review S5)', () => {
 
 describe('icons', () => {
   const names = Object.keys(ICON_ELEMENTS) as IconName[];
-  it('vendors the 31 icons the design lists, under their local names', () => {
-    expect(names).toHaveLength(31);
+  it('vendors the 32 icons the design lists, under their local names', () => {
+    expect(names).toHaveLength(32);
     for (const n of ['alert-octagon', 'alert-triangle', 'check-circle', 'home', 'trash'])
       expect(names).toContain(n);
   });
@@ -411,6 +436,21 @@ describe('other components render their words from props', () => {
     expect(screen.getByRole('radio', { name: G.placeKind }).getAttribute('aria-selected')).toBe(
       'true',
     );
+  });
+
+  it('the password control shows a different icon for hidden and shown', () => {
+    ui(
+      <TextField
+        label={G.passwordLabel}
+        secure
+        showLabel={G.showPassword}
+        hideLabel={G.hidePassword}
+      />,
+    );
+    const icon = () => screen.getByRole('button').querySelector('svg')!.getAttribute('data-icon');
+    expect(icon()).toBe('eye-off');
+    fireEvent.click(screen.getByRole('button', { name: G.showPassword }));
+    expect(icon()).toBe('eye');
   });
 
   it('a busy Button keeps its label and reports busy', () => {

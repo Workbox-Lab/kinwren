@@ -28,7 +28,9 @@ export function StateView(props: {
       )}
       <Text style={{ textAlign: 'center' }}>{props.message}</Text>
       {props.kind !== 'loading' && props.retry ? (
-        <Button variant="secondary" label={props.retry.label} onPress={props.retry.onPress} />
+        <View style={{ alignSelf: 'center' }}>
+          <Button variant="secondary" label={props.retry.label} onPress={props.retry.onPress} />
+        </View>
       ) : null}
     </View>
   );

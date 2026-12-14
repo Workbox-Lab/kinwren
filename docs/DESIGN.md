@@ -8,7 +8,7 @@ Status: foundation only. The package exists and is tested. **No screen uses it y
 - It sits **beside** `packages/shared/src/ui.tsx`, which is untouched. Nothing imports `@kinwren/ui` yet.
 - Peer dependencies: `react`, `react-native`, `react-native-svg`, `react-native-safe-area-context`. The root `workspaces` glob already covers `packages/*`. Both apps list `react-native-svg` (installed with `npx expo install`, SDK version 15.16.0). It adds no permission, but a native module needs **one new dev-client build per app** before any screen can use it.
 - English only. Strings are not translated in this redesign. Every visible string is a prop, and the words live in scanned copy objects, so a later extraction is mechanical.
-- Icon and spacing props use `start` and `end`, never `left` and `right` (a test fails on the second), so right-to-left needs no rewrite.
+- Icon and spacing props use `start` and `end`, never `left` and `right`, and no fixed `textAlign` left or right or `row-reverse` (tests fail on these), so right-to-left needs no rewrite.
 
 ## Words: where they come from (copy guard)
 
@@ -17,7 +17,7 @@ Components contain **no hard-coded visible text**. A test parses every `.tsx` in
 `packages/shared/src/signalCopy.test.ts` scans for `FORBIDDEN_PHRASES`:
 
 - the source of `packages/ui/src/**` and `apps/child/src/**` (new);
-- `home.tsx`, `location.tsx`, `about.tsx`, `pair.tsx` (child) and `family.tsx` (parent). `about.tsx` does not exist yet and is scanned from the day it is added. `home.tsx` currently says "always shows" and that phrase is **pinned** in the test (it fails when the phrase is removed, so the pin gets deleted then);
+- `home.tsx`, `location.tsx`, `about.tsx`, `pair.tsx` (child) and `family.tsx` (parent). **What the scan does and does not do:** it checks for forbidden phrases only. It does not stop a hard-coded string in a screen or in `apps/child/src`; only the `packages/ui` parser test (JSX text, literal label props, default and fallback words for label props) does that, and only for components. A new screen's words must be put in a scanned copy object by convention and review. `about.tsx` does not exist yet and is scanned from the day it is added. `home.tsx` currently says "always shows" and that phrase is **pinned** in the test (it fails when the phrase is removed, so the pin gets deleted then);
 - `GALLERY_COPY`, the sample words the gallery and component tests use.
 
 ## Colour
@@ -47,11 +47,11 @@ Rules: no opacity to express state (a test rejects `opacity:` in the source); a 
 - **Font scaling:** body text is never capped. Only fixed-size chrome (`StatusChip`, later tab labels and the word in the SOS circle) passes `chrome` and stops at 1.3 (`CHROME_FONT_CAP`). A test checks that a chip is capped and body text is not. Text containers use `minHeight`, not `height`.
 - Spacing 4, 8, 12, 16, 24, 32, 48. Radii step up one size for the child. Cards are flat with a 1 dp border.
 - **Targets:** every `Touchable` is at least 48 dp tall and wide whatever it is asked for (`touchableStyle`). Parent buttons 48 and 56, child buttons 56 and 64. This is asserted **on style props** in a DOM. It is not measured layout: a parent view that squeezes a target is not caught, and nothing was measured on a phone.
-- `Screen` caps content at 560 dp wide.
+- `Screen` caps content at 560 dp wide. **Before PR 2 uses `Screen`, check keyboard resize on an Android device:** `Screen` sets no keyboard behaviour on Android (edge-to-edge in SDK 58 may let the keyboard cover fields unless `softwareKeyboardLayoutMode` is `resize`). Not tested.
 
 ## Icons
 
-31 Lucide icons are vendored in `src/icons/elements.ts` as element lists (paths, circles, rects, lines) on a 24 dp grid, 2 dp round stroke. Three names changed in Lucide, so local names map to current ones (`alert-octagon` is `octagon-alert`, `alert-triangle` is `triangle-alert`, `check-circle` is `circle-check`; `home` is `house`, `trash` is `trash-2`). `NOTICE` carries the Lucide ISC licence and the Feather MIT notice. Icons are decorative: hidden from TalkBack (`importantForAccessibility="no-hide-descendants"`). A standalone icon button is a `Touchable` with a label.
+32 Lucide icons are vendored in `src/icons/elements.ts` as element lists (paths, circles, rects, lines) on a 24 dp grid, 2 dp round stroke. Three names changed in Lucide, so local names map to current ones (`alert-octagon` is `octagon-alert`, `alert-triangle` is `triangle-alert`, `check-circle` is `circle-check`; `home` is `house`, `trash` is `trash-2`). `NOTICE` carries the Lucide ISC licence and the Feather MIT notice. Icons are decorative: hidden from TalkBack (`importantForAccessibility="no-hide-descendants"`). A standalone icon button is a `Touchable` with a label.
 
 ## Components
 
@@ -65,7 +65,7 @@ Rules: no opacity to express state (a test rejects `opacity:` in the source); a 
 
 ### Status cards: qualifiers stay visible
 
-`SignalCard` (child) and `AlertCard` (parent) show **every line without a tap** until the press or alert is finished (review M5). Only a finished one (`acknowledged`, `not_sent` for a press; `seen` and `old` for an alert) may fold lines after the first behind a "details" toggle. An unknown stage counts as not finished. This keeps "a push was sent ... does not mean a parent has seen it" and "it sends only while Kinwren can run" next to the headline. Both the exact time and the time since are shown, because a relative time goes stale on an open screen.
+`SignalCard` (child) and `AlertCard` (parent) show **every line without a tap** until the press or alert is finished (review M5). Only a finished one (`acknowledged` for a press; `seen` and `old` for an alert) may fold lines after the first behind a "details" toggle. **`not_sent` never folds**: its lines end with "Call a parent or your local emergency number now.", and a child whose SOS failed must see that without a tap (a test renders every not_sent outcome through `SignalCard` and asserts it). An `acknowledged` press folds because the headline already says a parent opened it; what stays visible is "Stored by the family service.", and the folded lines (`pushOrNone`, `parentOpened`) are qualifiers about a push that no longer matters once a parent has opened it. An unknown stage counts as not finished. This keeps "a push was sent ... does not mean a parent has seen it" and "it sends only while Kinwren can run" next to the headline. Both the exact time and the time since are shown, because a relative time goes stale on an open screen.
 
 ## Gallery and screenshots (not part of `npm run check`)
 

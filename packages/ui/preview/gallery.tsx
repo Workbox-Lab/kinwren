@@ -156,21 +156,21 @@ function Gallery() {
         ))}
       </Section>
       <Section title="Buttons">
-        <Button label={G.primary} onPress={() => {}} />
+        <Button label={G.primary} fullWidth onPress={() => {}} />
         <Button label={G.primary} size="lg" icon="check" fullWidth onPress={() => {}} />
-        <Button label={G.secondary} variant="secondary" onPress={() => {}} />
-        <Button label={G.quiet} variant="quiet" onPress={() => {}} />
-        <Button label={G.danger} variant="danger" icon="trash" onPress={() => {}} />
+        <Button label={G.secondary} variant="secondary" fullWidth onPress={() => {}} />
+        <Button label={G.quiet} variant="quiet" fullWidth onPress={() => {}} />
+        <Button label={G.danger} variant="danger" icon="trash" fullWidth onPress={() => {}} />
         <Button label={G.sos} variant="sos" size="lg" icon="alert-octagon" fullWidth onPress={() => {}} />
-        <Button label={G.busy} busy onPress={() => {}} />
-        <Button label={G.primary} disabled onPress={() => {}} />
+        <Button label={G.busy} busy fullWidth onPress={() => {}} />
+        <Button label={G.primary} disabled fullWidth onPress={() => {}} />
       </Section>
       <Section title="Status chips">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
           <StatusChip tone="ok" icon="check-circle" label={G.chipOn} />
           <StatusChip tone="warn" icon="clock" label={G.chipOld} />
           <StatusChip tone="info" icon="info" label={G.chipSeen} />
-          <StatusChip tone="urgent" icon="alert-octagon" label={G.sos} />
+          <StatusChip tone="urgent" icon="alert-octagon" label={G.chipUrgent} />
           <StatusChip icon="wifi-off" label={G.offline} />
         </View>
       </Section>

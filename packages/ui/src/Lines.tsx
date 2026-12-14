@@ -5,8 +5,12 @@ import { Text } from './Text';
 import { useTheme } from './theme';
 import { Touchable } from './Touchable';
 
-/** Stages after which nothing is pending: the press ended or a parent opened it. */
-const TERMINAL_STAGES = ['acknowledged', 'not_sent'];
+/**
+ * Stages that may fold. Only `acknowledged`: the headline already says a parent opened it. A
+ * `not_sent` press must never fold: its lines end with "call a parent or your local emergency
+ * number now", which the child needs without a tap.
+ */
+const TERMINAL_STAGES = ['acknowledged'];
 
 /** True only for a stage that is finished. Anything unknown counts as not finished (all lines stay visible). */
 export const isTerminalStage = (stage: string): boolean => TERMINAL_STAGES.includes(stage);
