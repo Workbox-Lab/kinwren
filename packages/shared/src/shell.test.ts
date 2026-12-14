@@ -11,6 +11,7 @@ import {
   PARENT_TABS,
 } from '../../ui/src/shell';
 import { forbiddenIn } from './signalCopy';
+import { CHILD_COPY } from './childCopy';
 import { SHELL_COPY } from './shellCopy';
 
 // Guards for the app shell (design PR 2). Read from the source because nothing here can run on a
@@ -128,17 +129,23 @@ describe('dark mode wiring and permissions', () => {
       'android.permission.POST_NOTIFICATIONS',
     ]);
   });
-  it('pages not yet rebuilt keep a white scene and a dark status bar so their dark text stays readable', () => {
-    for (const app of ['child', 'parent']) {
-      const root = strip(read(`apps/${app}/app/_layout.tsx`));
-      expect(root).toContain('contentStyle: { backgroundColor: LEGACY_SCENE_BACKGROUND }');
-      expect(root).toMatch(/StatusBar style=\{route === '(unpaired|app)' \? /);
-    }
-    expect(strip(read('apps/child/src/shell.tsx'))).toContain("['home', 'check-in', 'sos']");
-    // The parent list too: empty, it would put a dark scene behind dark text on four screens.
+  it('parent pages not yet rebuilt keep a white scene and a dark status bar so their dark text stays readable', () => {
+    const root = strip(read('apps/parent/app/_layout.tsx'));
+    expect(root).toContain('contentStyle: { backgroundColor: LEGACY_SCENE_BACKGROUND }');
+    expect(root).toMatch(/StatusBar style=\{route === 'app' \? /);
+    // Empty, it would put a dark scene behind dark text on four screens.
     expect(strip(read('apps/parent/src/shell.tsx'))).toContain(
       "['map', 'alerts', 'places', 'family']",
     );
+  });
+  it('the child app has no legacy white scene left: every screen is on the design system', () => {
+    const root = strip(read('apps/child/app/_layout.tsx'));
+    expect(root).not.toMatch(/LEGACY/);
+    expect(root).toContain('contentStyle: { backgroundColor: theme.colors.bg }');
+    expect(root).toContain('<StatusBar style="auto" />');
+    const shell = strip(read('apps/child/src/shell.tsx'));
+    expect(shell).not.toMatch(/LEGACY/);
+    expect(shell).toContain('backgroundColor: theme.colors.bg');
   });
 });
 
@@ -217,6 +224,7 @@ describe('legacy screens: every TextInput has a text colour (dark mode)', () => 
       ...listFiles(`apps/${a}/src`),
     ]),
     'packages/shared/src/ui.tsx',
+    'packages/ui/src/TextField.tsx',
   ];
   it('finds the Places form and the shared TextField', () => {
     const withInputs = files.filter((f) => read(f).includes('<TextInput'));
@@ -233,5 +241,143 @@ describe('legacy screens: every TextInput has a text colour (dark mode)', () => 
     const good =
       'const styles = StyleSheet.create({ input: { color: \'#000\' } }); const a = <TextInput style={styles.input} placeholderTextColor="#555" />;';
     expect(textInputProblems('x.tsx', good)).toEqual([]);
+  });
+});
+
+// Guards for the child screens (design PR 3). Read from the source: nothing here runs on a phone.
+const childScreens = [
+  'apps/child/app/(tabs)/home.tsx',
+  'apps/child/app/(tabs)/sos.tsx',
+  'apps/child/app/(tabs)/check-in.tsx',
+  'apps/child/app/(tabs)/about.tsx',
+  'apps/child/app/location.tsx',
+  'apps/child/app/pair.tsx',
+  'apps/child/app/screen-time.tsx',
+  'apps/child/app/chat.tsx',
+];
+const sosSource = () => strip(read('apps/child/app/(tabs)/sos.tsx'));
+
+describe('child screens are on the design system', () => {
+  it.each(childScreens)('%s uses no old shared UI (white page, own colours)', (f) => {
+    const src = strip(read(f));
+    const oldNames = [
+      'Screen',
+      'EmptyState',
+      'Button',
+      'TextField',
+      'ErrorText',
+      'colors',
+      'TransparencyCard',
+    ];
+    const fromShared = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'@kinwren\/shared'/g)]
+      .flatMap((m) => m[1]!.split(','))
+      .map((n) => n.trim());
+    expect(fromShared.filter((n) => oldNames.includes(n))).toEqual([]);
+    expect(src).not.toMatch(/StyleSheet\.create|#[0-9a-fA-F]{6}\b/);
+  });
+});
+
+describe('child SOS screen rules', () => {
+  it('Cancel is a secondary button in the countdown card, not next to the SOS circle', () => {
+    const src = sosSource();
+    const cancel = src.indexOf('SIGNAL_COPY.cancelLabel');
+    expect(cancel).toBeGreaterThan(-1);
+    // The button right before the label is secondary, large, and sits inside the armed Card.
+    const before = src.slice(Math.max(0, cancel - 220), cancel);
+    expect(before).toContain('variant="secondary"');
+    const card = src.lastIndexOf('<Card tone="info">', cancel);
+    const circle = src.lastIndexOf('<SosCircle', cancel);
+    expect(card).toBeGreaterThan(circle);
+    // Nothing in the armed branch of the circle is a Pressable or a button.
+    const armedBranch = src.slice(src.indexOf("arm.s === 'armed' ? ("), src.indexOf('<Pressable'));
+    expect(armedBranch).not.toMatch(/onPress|Button/);
+  });
+  it('the countdown is the focal element: display type, with the cancel sentence and a shrinking bar', () => {
+    const src = sosSource();
+    expect(src).toContain('variant="display"');
+    expect(src).toContain('SIGNAL_COPY.cancelWindow(cancelLeft)');
+    expect(src).toContain('<ProgressBar');
+  });
+  it('arm timing is still decided by armStep, and the ring only reads the held time', () => {
+    const src = sosSource();
+    expect(src).toContain('armStep(prev, event)');
+    expect(src).toMatch(/heldMs=\{heldMs\}/);
+    expect(src).not.toMatch(/setTimeout|holdMs=\{(?!SIGNAL\.holdMs)/);
+  });
+  it('vibrates once, only when SOS arms, and plays no sound', () => {
+    const src = sosSource();
+    expect(src.match(/Vibration\.vibrate\(/g)).toHaveLength(1);
+    expect(src).toContain(
+      'if (shouldVibrateOnArm(prev, step.state)) Vibration.vibrate(ARM_VIBRATION_MS)',
+    );
+    for (const f of ['apps/child/package.json', 'apps/child/app.config.ts']) {
+      expect(read(f)).not.toMatch(/expo-av|expo-audio|expo-haptics|sound/i);
+    }
+    for (const f of childScreens) expect(strip(read(f))).not.toMatch(/expo-av|expo-audio|Audio\./);
+  });
+  it('the status card keeps every qualifier: the wrapper never asks the card to fold', () => {
+    const card = strip(read('apps/child/src/SignalCard.tsx'));
+    expect(card).toContain('stage={view.stage}');
+    expect(card).not.toMatch(/collapsible|keep=/);
+  });
+  it('keeps the best-effort card and the position card on the screen', () => {
+    const src = sosSource();
+    expect(src).toContain('SIGNAL_COPY.sosBestEffort');
+    expect(src).toContain('describeLocationForSos');
+  });
+});
+
+describe('child Home, notices and text size', () => {
+  it('Home has no SOS shortcut and sends nothing', () => {
+    const src = strip(read('apps/child/app/(tabs)/home.tsx'));
+    expect(src).not.toMatch(/\/sos|pressSignal|sendSignal|SIGNAL_COPY|armStep/);
+  });
+  it('Home shows each capability with its full text and who sees it', () => {
+    const src = strip(read('apps/child/app/(tabs)/home.tsx'));
+    expect(src).toContain('{props.c.childText}');
+    expect(src).toContain('copy.whoParents');
+    expect(src).toContain('copy.whoBoth');
+    // Built and planned together cover the whole registry.
+    expect(src).toContain("c.availability === 'built'");
+    expect(src).toContain("c.availability !== 'built'");
+  });
+  it('the location accept button is last in the scrolling content: not pinned, not first', () => {
+    const src = strip(read('apps/child/app/location.tsx'));
+    const accept = src.indexOf('DISCLOSURE.accept');
+    for (const heading of ['copy.seeHeading', 'copy.stopHeading', 'copy.notHeading']) {
+      expect(src.indexOf(heading), heading).toBeGreaterThan(-1);
+      expect(accept).toBeGreaterThan(src.indexOf(heading));
+    }
+    expect(src).not.toMatch(/position:\s*['"](absolute|sticky)['"]/);
+    // Nothing else in the disclosure branch comes after the button.
+    expect(src.slice(accept)).toMatch(
+      /^DISCLOSURE\.accept\}\s*onPress=\{s\.acceptDisclosure\}\s*\/>\s*<\/>/,
+    );
+  });
+  it('the pairing notice accept button is last in the scrolling content too', () => {
+    const src = strip(read('apps/child/app/pair.tsx'));
+    const accept = src.indexOf('PAIRING_NOTICE.accept');
+    expect(accept).toBeGreaterThan(src.indexOf('groups.main'));
+    expect(accept).toBeGreaterThan(src.indexOf('groups.trust'));
+    expect(src).not.toMatch(/position:\s*['"](absolute|sticky)['"]/);
+  });
+  it('text scales fully: no font scaling is turned off or capped anywhere in the child app or ui', () => {
+    const files = [...childScreens, 'apps/child/src/SignalCard.tsx', 'apps/child/src/shell.tsx'];
+    for (const f of files) {
+      expect(strip(read(f)), f).not.toMatch(/allowFontScaling|maxFontSizeMultiplier/);
+    }
+  });
+  it('no child string offers a pause, a switch or a way for the child to stop sharing in the app', () => {
+    const all: string[] = [];
+    const walk = (v: unknown) => {
+      if (typeof v === 'string') all.push(v);
+      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(CHILD_COPY);
+    walk(SHELL_COPY);
+    expect(all.filter((s) => /\b(pause|switch|turn (it )?off|stop sharing)\b/i.test(s))).toEqual(
+      [],
+    );
+    for (const f of childScreens) expect(strip(read(f)), f).not.toMatch(/\bSwitch\b/);
   });
 });

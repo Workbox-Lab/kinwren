@@ -1,16 +1,13 @@
 import {
-  Button,
-  EmptyState,
-  ErrorText,
+  ARM_VIBRATION_MS,
   IDLE,
-  SIGNAL_COPY,
   SIGNAL,
-  Screen,
+  SIGNAL_COPY,
   armStep,
   cancelSecondsLeft,
-  colors,
   describeLocationForSos,
   holdSecondsLeft,
+  shouldVibrateOnArm,
   useFamilySession,
   waitForUid,
   watchLatestLocation,
@@ -18,8 +15,19 @@ import {
   type ArmState,
   type LatestLocation,
 } from '@kinwren/shared';
+import {
+  Banner,
+  Button,
+  Card,
+  ProgressBar,
+  Screen,
+  SosCircle,
+  Text,
+  shareLeft,
+  useTheme,
+} from '@kinwren/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Vibration, View } from 'react-native';
 import { SignalCard } from '../../src/SignalCard';
 import { cancelPress, pressSignal } from '../../src/signals';
 import { useLocationSharing } from '../../src/useLocationSharing';
@@ -29,6 +37,7 @@ export default function SOSScreen() {
   const familyId = useFamilySession();
   const sharing = useLocationSharing().capability;
   const { views, now } = useSignals();
+  const theme = useTheme();
   const [stored, setStored] = useState<LatestLocation | null>(null);
   const [arm, setArm] = useState<ArmState>(IDLE);
   const armRef = useRef<ArmState>(IDLE);
@@ -52,9 +61,12 @@ export default function SOSScreen() {
   }, [familyId]);
 
   const dispatch = useCallback((event: ArmEvent) => {
-    const step = armStep(armRef.current, event);
+    const prev = armRef.current;
+    const step = armStep(prev, event);
     armRef.current = step.state;
     setArm(step.state);
+    // One short buzz when SOS arms. Never on a result, and no sound.
+    if (shouldVibrateOnArm(prev, step.state)) Vibration.vibrate(ARM_VIBRATION_MS);
     if (step.effect.e === 'enqueue') {
       setError(null);
       pressSignal('sos', { holdMs: SIGNAL.cancelWindowMs })
@@ -82,91 +94,114 @@ export default function SOSScreen() {
   const press = views.sos;
   const holdLeft = holdSecondsLeft(arm, clock);
   const cancelLeft = cancelSecondsLeft(arm, clock);
+  // How long the button has been held. Only decoration for the ring: armStep decides the hold.
+  const heldMs = arm.s === 'arming' ? clock - arm.since : arm.s === 'armed' ? SIGNAL.holdMs : 0;
 
   return (
-    <ScrollView>
-      <Screen>
-        <EmptyState title="SOS" body={SIGNAL_COPY.sosIntro}>
-          <Text style={styles.small}>{SIGNAL_COPY.sosBestEffort}</Text>
-        </EmptyState>
-        <View style={styles.box}>
-          {describeLocationForSos({ stored, sharing, now }).map((l) => (
-            <Text key={l} style={styles.small}>
-              {l}
-            </Text>
-          ))}
-        </View>
+    <Screen topInset={false} bottomInset={false}>
+      <Text tone="muted">{SIGNAL_COPY.sosIntro}</Text>
 
+      <View style={{ alignItems: 'center', gap: theme.spacing.sm }}>
         {arm.s === 'armed' ? (
-          <View style={styles.box}>
-            {/* Read out once when it arms. The visible countdown below changes every second and is not announced. */}
-            <Text accessibilityLiveRegion="polite" style={styles.hidden}>
-              {SIGNAL_COPY.armedAnnounce}
-            </Text>
-            <Text style={styles.armed}>
-              {cancelLeft != null && arm.id
-                ? SIGNAL_COPY.cancelWindow(cancelLeft)
-                : 'Saving on this phone.'}
-            </Text>
-            <Button
-              kind="secondary"
-              label={SIGNAL_COPY.cancelLabel}
-              onPress={() => dispatch({ t: 'cancel', now: Date.now() })}
-            />
-          </View>
+          // Armed: the circle stays where it was but is no longer a control, so a second tap on
+          // the same spot does nothing. Cancel is in the card below, away from it.
+          <SosCircle
+            word={SIGNAL_COPY.kindName.sos}
+            heldMs={heldMs}
+            holdMs={SIGNAL.holdMs}
+            size={200}
+          />
         ) : (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={SIGNAL_COPY.holdLabel}
-            accessibilityHint="Press and hold for 2 seconds. You then have 5 seconds to cancel."
+            accessibilityHint={SIGNAL_COPY.holdHint}
             accessibilityActions={[{ name: 'arm', label: SIGNAL_COPY.armActionLabel }]}
             onAccessibilityAction={(e) => {
               if (e.nativeEvent.actionName === 'arm') dispatch({ t: 'arm', now: Date.now() });
             }}
             onPressIn={() => dispatch({ t: 'pressIn', now: Date.now() })}
             onPressOut={() => dispatch({ t: 'pressOut', now: Date.now() })}
-            style={[styles.sos, arm.s === 'arming' && styles.holding]}
           >
-            <Text style={styles.sosText}>
-              {arm.s === 'arming' && holdLeft != null
-                ? SIGNAL_COPY.holding(holdLeft)
-                : SIGNAL_COPY.holdLabel}
-            </Text>
+            <SosCircle
+              word={SIGNAL_COPY.kindName.sos}
+              heldMs={heldMs}
+              holdMs={SIGNAL.holdMs}
+              size={200}
+            />
           </Pressable>
         )}
-        <ErrorText>{error}</ErrorText>
+        {arm.s !== 'armed' ? (
+          <Text variant="bodyStrong">
+            {arm.s === 'arming' && holdLeft != null
+              ? SIGNAL_COPY.holding(holdLeft)
+              : SIGNAL_COPY.holdLabel}
+          </Text>
+        ) : null}
+      </View>
 
-        {press ? (
-          <SignalCard
-            kind="sos"
-            press={press}
-            hideAction={arm.s === 'armed'}
-            onCancel={(id) => void cancelPress(id)}
-            onSafe={(id) =>
-              void pressSignal('ok', { resolvesId: id }).catch(() =>
-                setError(SIGNAL_COPY.saveFailed),
-              )
+      {arm.s === 'armed' ? (
+        <Card tone="info">
+          {/* Read out once when it arms. The visible countdown below changes every second and is not announced. */}
+          <Text
+            accessibilityLiveRegion="polite"
+            style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+          >
+            {SIGNAL_COPY.armedAnnounce}
+          </Text>
+          {/* The countdown is the focal element of this card. */}
+          <Text variant="display" tone="info" style={{ textAlign: 'center' }}>
+            {cancelLeft != null && arm.id ? String(cancelLeft) : ''}
+          </Text>
+          <Text variant="bodyStrong">
+            {cancelLeft != null && arm.id
+              ? SIGNAL_COPY.cancelWindow(cancelLeft)
+              : SIGNAL_COPY.savingOnPhone}
+          </Text>
+          <ProgressBar
+            fraction={
+              arm.id
+                ? shareLeft(arm.armedAt + SIGNAL.cancelWindowMs - clock, SIGNAL.cancelWindowMs)
+                : 1
             }
           />
-        ) : null}
-      </Screen>
-    </ScrollView>
+          {/* Secondary style on purpose: it must not look like the thing to press next. */}
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            label={SIGNAL_COPY.cancelLabel}
+            onPress={() => dispatch({ t: 'cancel', now: Date.now() })}
+          />
+        </Card>
+      ) : null}
+
+      {error ? <Banner tone="warn" title={error} /> : null}
+
+      {press ? (
+        <SignalCard
+          kind="sos"
+          press={press}
+          now={now}
+          hideAction={arm.s === 'armed'}
+          onCancel={(id) => void cancelPress(id)}
+          onSafe={(id) =>
+            void pressSignal('ok', { resolvesId: id }).catch(() => setError(SIGNAL_COPY.saveFailed))
+          }
+        />
+      ) : null}
+
+      <Card tone="info" icon="info" title={SIGNAL_COPY.howSosWorks}>
+        <Text>{SIGNAL_COPY.sosBestEffort}</Text>
+      </Card>
+
+      <Card icon="map-pin" title={SIGNAL_COPY.positionHeading}>
+        {describeLocationForSos({ stored, sharing, now }).map((l) => (
+          <Text key={l} variant="small" tone="muted">
+            {l}
+          </Text>
+        ))}
+      </Card>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  small: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-  box: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 12, gap: 8 },
-  hidden: { position: 'absolute', width: 1, height: 1, opacity: 0 },
-  armed: { fontSize: 16, color: colors.ink, lineHeight: 22 },
-  sos: {
-    minHeight: 120,
-    borderRadius: 16,
-    backgroundColor: '#9b1c1c',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 16,
-  },
-  holding: { backgroundColor: '#6e1313' },
-  sosText: { color: '#ffffff', fontSize: 22, fontWeight: '700', textAlign: 'center' },
-});

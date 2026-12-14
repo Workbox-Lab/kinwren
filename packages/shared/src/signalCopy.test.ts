@@ -10,6 +10,7 @@ import { SIGNAL, type SignalAlertDoc, type SignalKind } from './schema';
 import { describeLocationForSos, describeSignal } from './signalFlow';
 import { FORBIDDEN_PHRASES, SIGNAL_COPY, forbiddenIn } from './signalCopy';
 import type { Outcome } from './signalQueue';
+import { CHILD_COPY } from './childCopy';
 import { SHELL_COPY } from './shellCopy';
 import { GALLERY_COPY } from '../../ui/src/galleryCopy';
 
@@ -37,6 +38,7 @@ function childStrings(): string[] {
   walk(DISCLOSURE);
   walk(GALLERY_COPY);
   walk(SHELL_COPY);
+  walk(CHILD_COPY);
   for (const c of CAPABILITIES) out.push(c.title, c.childText);
 
   const kinds: SignalKind[] = ['sos', 'pickup', 'ok'];
@@ -242,6 +244,9 @@ describe('copy: the new component package and the child app source', () => {
     ...files(join(ROOT, 'apps/child/src'), ['.ts', '.tsx'])
       .filter((f) => !isTest(f))
       .map(rel),
+    ...files(join(ROOT, 'apps/child/app'), ['.ts', '.tsx'])
+      .filter((f) => !isTest(f))
+      .map(rel),
   ];
   it('finds the files', () => {
     expect(sources.filter((f) => f.startsWith('packages/ui/src/')).length).toBeGreaterThan(15);
@@ -255,13 +260,10 @@ describe('copy: the new component package and the child app source', () => {
 });
 
 describe('copy: screens the redesign will rebuild', () => {
-  // Existing screens that already hold a forbidden phrase are pinned here, not hidden: the test
-  // fails if the phrase is removed (delete the entry then) or if a new one appears. A screen that
-  // does not exist yet is scanned from the day it is added.
-  const KNOWN: Record<string, string[]> = {
-    // "This page always shows what it can see on this phone." Reworded when the screen is rebuilt.
-    'apps/child/app/(tabs)/home.tsx': ['\\balways\\b'],
-  };
+  // A screen that holds a forbidden phrase fails here. A screen that does not exist yet is
+  // scanned from the day it is added. (Nothing is pinned any more: the child Home no longer says
+  // "always".)
+  const KNOWN: Record<string, string[]> = {};
   const screens = [
     'apps/child/app/(tabs)/home.tsx',
     'apps/child/app/location.tsx',
@@ -271,7 +273,7 @@ describe('copy: screens the redesign will rebuild', () => {
   ];
   for (const f of screens) {
     const exists = existsSync(join(ROOT, f));
-    it.skipIf(!exists)(`${f} has only the pinned forbidden phrases`, () => {
+    it.skipIf(!exists)(`${f} has no forbidden phrase`, () => {
       const text = stripComments(readFileSync(join(ROOT, f), 'utf8'));
       expect(forbiddenIn(text)).toEqual(KNOWN[f] ?? []);
     });

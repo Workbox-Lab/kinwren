@@ -24,7 +24,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import * as SystemUI from 'expo-system-ui';
 import { familyStorage } from '../src/familyStorage';
-import { LEGACY_SCENE_BACKGROUND, tabScreenOptions } from '../src/shell';
+import { tabScreenOptions } from '../src/shell';
 import { SignalSync } from '../src/SignalSync';
 // Defines the background location task at module level, before React mounts.
 import '../src/locationTask';
@@ -108,14 +108,13 @@ function Root() {
   // also by the back button or a deep link.
   return (
     <>
-      {/* The pair screen is a legacy white page until it is rebuilt, so its status bar stays dark. */}
-      <StatusBar style={route === 'unpaired' ? 'dark' : 'auto'} />
+      <StatusBar style="auto" />
       {/* Sends queued SOS and check-ins from app start, on any screen. */}
       {route === 'paired' ? <SignalSync /> : null}
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: LEGACY_SCENE_BACKGROUND },
+          contentStyle: { backgroundColor: theme.colors.bg },
         }}
       >
         <Stack.Protected guard={route === 'unpaired'}>

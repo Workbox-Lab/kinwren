@@ -1,11 +1,13 @@
-import { EmptyState, Screen } from '@kinwren/shared';
+import { CHILD_COPY } from '@kinwren/shared';
+import { EmptyState, Screen } from '@kinwren/ui';
 
 export default function ScreenTimeScreen() {
   return (
-    <Screen>
+    <Screen topInset={false} bottomInset={false}>
       <EmptyState
-        title="Screen time is not tracked"
-        body="Nothing about your app use is collected in this version. If that changes, this app will ask you first and show it here."
+        icon="hourglass"
+        title={CHILD_COPY.screenTime.title}
+        body={CHILD_COPY.screenTime.body}
       />
     </Screen>
   );
