@@ -523,7 +523,7 @@ describe('parent Alerts', () => {
   });
   it('the notification warning is a warning banner (not urgent) with the permission actions', () => {
     const src = alertsSource();
-    expect(src).toMatch(/<Banner\s+tone="warn"\s+title=\{view\.title\}/);
+    expect(src).toMatch(/<Banner\s+tone="warn"\s+announce\s+title=\{view\.title\}/);
     expect(src).toContain(
       "view.action === 'request' ? permission.request : permission.openSettings",
     );
@@ -581,8 +581,8 @@ describe('parent Map', () => {
     expect(src()).toContain('variant="caption"');
   });
   it('the card says a position is old with a chip and a word, and opens the map app from a button', () => {
-    expect(src()).toContain("tone={card.dim ? 'warn' : 'ok'}");
     expect(src()).toContain('label={card.headline}');
+    expect(src()).not.toContain('card.dim');
     expect(src()).toContain('label={PARENT_COPY.map.openInMaps}');
     expect(src()).toContain('accessibilityState={{ expanded: props.expanded }}');
   });
@@ -620,5 +620,81 @@ describe('parent sign-in, reset and create family', () => {
     expect(strip(read('apps/parent/app/create-family.tsx'))).toContain(
       'await setFamilySession(familyId)',
     );
+  });
+});
+
+// Review of PR 14: errors are announced, and the guarded behaviours cannot be removed silently.
+describe('errors and results are announced to screen readers', () => {
+  const cases: [string, string[]][] = [
+    [
+      'apps/parent/app/sign-in.tsx',
+      [
+        '<Banner tone="warn" title={error} announce />',
+        '<Banner tone="info" title={notice} announce />',
+      ],
+    ],
+    ['apps/parent/app/create-family.tsx', ['<Banner tone="warn" title={error} announce />']],
+    [
+      'apps/parent/app/(tabs)/family.tsx',
+      [
+        'title={codeError} announce',
+        'title={copy.membersError} announce',
+        'title={memberError} announce',
+      ],
+    ],
+    [
+      'apps/parent/app/(tabs)/alerts.tsx',
+      ['title={ackError} announce', 'announce\n          title={view.title}'],
+    ],
+    ['apps/child/app/pair.tsx', ['<Banner tone="warn" title={error} announce />']],
+    ['apps/child/app/(tabs)/sos.tsx', ['<Banner tone="warn" title={error} announce />']],
+    ['apps/child/app/(tabs)/check-in.tsx', ['<Banner tone="warn" title={error} announce />']],
+  ];
+  it.each(cases)('%s announces its error banners', (file, needles) => {
+    const src = strip(read(file));
+    for (const n of needles) expect(src, n).toContain(n);
+  });
+  it('no error banner is left silent: every warn Banner that shows an error variable announces', () => {
+    for (const [file] of cases) {
+      const src = strip(read(file));
+      const silent = [...src.matchAll(/<Banner tone="warn" title=\{(\w+)\} \/>/g)].map((m) => m[1]);
+      expect(silent, file).toEqual([]);
+    }
+  });
+});
+
+describe('parent guarded behaviours stay wired', () => {
+  it('Alerts shows the notification-permission banner whenever notifications are off', () => {
+    expect(alertsSource()).toContain('{!view.on && (');
+  });
+  it('the Remove button asks first, and sign out asks first', () => {
+    const src = familySource();
+    expect(src).toContain('onPress={() => confirmRemove(m)}');
+    expect(src).toContain('onPress={confirmSignOut}');
+    expect(src).not.toMatch(/onPress=\{\(\) => removeMember/);
+  });
+  it('sign-in and create-family show the friendly error, not a fixed message', () => {
+    expect(strip(read('apps/parent/app/sign-in.tsx'))).toContain('setError(friendlyError(e))');
+    expect(strip(read('apps/parent/app/create-family.tsx'))).toContain(
+      'setError(friendlyError(e))',
+    );
+  });
+  it('a failed acknowledge is shown to the parent', () => {
+    const src = alertsSource();
+    expect(src).toContain('setAckError(copy.ackError)');
+    expect(src).toContain('{ackError ? <Banner tone="warn" title={ackError} announce /> : null}');
+  });
+});
+
+describe('parent Map chip and plot', () => {
+  const src = () => strip(read('apps/parent/app/(tabs)/map.tsx'));
+  it('is green only for a fresh position; "No location yet" is neutral, an old one is a warning', () => {
+    expect(src()).toContain(
+      "card.freshness === 'fresh' ? 'ok' : card.freshness === 'none' ? 'default' : 'warn'",
+    );
+  });
+  it('places markers with left, not start: the plot is geography, east stays east in any language', () => {
+    expect(src()).toContain('left: p.x * size');
+    expect(src()).not.toMatch(/\bstart:/);
   });
 });

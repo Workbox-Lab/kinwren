@@ -60,6 +60,7 @@ export default function AlertsScreen() {
       {!view.on && (
         <Banner
           tone="warn"
+          announce
           title={view.title}
           detail={view.body}
           action={
@@ -72,7 +73,7 @@ export default function AlertsScreen() {
           }
         />
       )}
-      {ackError ? <Banner tone="warn" title={ackError} /> : null}
+      {ackError ? <Banner tone="warn" title={ackError} announce /> : null}
       {empty ? (
         <EmptyState icon="bell" title={copy.emptyTitle} body={copy.emptyBody} />
       ) : (

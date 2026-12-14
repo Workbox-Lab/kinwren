@@ -79,8 +79,8 @@ export default function SignInScreen() {
           textContentType={mode === 'sign-up' ? 'newPassword' : 'password'}
         />
       )}
-      {error ? <Banner tone="warn" title={error} /> : null}
-      {notice ? <Banner tone="info" title={notice} /> : null}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
+      {notice ? <Banner tone="info" title={notice} announce /> : null}
       <Button
         size="lg"
         fullWidth

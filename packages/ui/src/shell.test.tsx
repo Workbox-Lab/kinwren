@@ -4,6 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BANNER_AUTO_DISMISS_MS,
+  Banner,
   CHILD_EXTRA_ROUTES,
   CHILD_TABS,
   PARENT_EXTRA_ROUTES,
@@ -97,6 +98,23 @@ describe('Alerts dot ring (dark mode contrast on the active pill)', () => {
     const onSos = paletteFor(scheme, 'parent').onSos; // #FFFFFF in both
     expect(onSos).toBe('#FFFFFF');
     expect(dot.style.getPropertyValue('border-color')).toBe('rgb(255, 255, 255)');
+  });
+});
+
+describe('Banner announcements', () => {
+  it('announce puts it in a polite live region; without it a warning is silent; urgent is an alert', () => {
+    const live = (props: { tone: 'warn' | 'urgent'; announce?: boolean }) => {
+      cleanup();
+      const { container } = ui(<Banner tone={props.tone} title="t" announce={props.announce} />);
+      const el = container.querySelector('[role="alert"], [role="summary"], [aria-live]');
+      return {
+        live: el?.getAttribute('aria-live') ?? null,
+        role: el?.getAttribute('role') ?? null,
+      };
+    };
+    expect(live({ tone: 'warn', announce: true }).live).toBe('polite');
+    expect(live({ tone: 'warn' }).live).toBeNull();
+    expect(live({ tone: 'urgent' }).role).toBe('alert');
   });
 });
 

@@ -135,9 +135,10 @@ function ChildCardView(props: {
           <Icon name={props.expanded ? 'chevron-down' : 'chevron-right'} color={colors.muted} />
         </View>
       </Touchable>
+      {/* Green only for a fresh position. No position at all is neutral, an old one is a warning. */}
       <StatusChip
-        tone={card.dim ? 'warn' : 'ok'}
-        icon={card.dim ? 'clock' : 'map-pin'}
+        tone={card.freshness === 'fresh' ? 'ok' : card.freshness === 'none' ? 'default' : 'warn'}
+        icon={card.freshness === 'fresh' ? 'map-pin' : card.freshness === 'none' ? 'info' : 'clock'}
         label={card.headline}
       />
       {detail.map((line) =>
@@ -201,7 +202,7 @@ function PlaceMarker({ p, size }: { p: PlotPoint; size: number }) {
         borderColor: colors.primary,
         alignItems: 'center',
         justifyContent: 'center',
-        start: p.x * size - d / 2,
+        left: p.x * size - d / 2,
         top: p.y * size - d / 2,
       }}
     >
@@ -218,7 +219,7 @@ function ChildMarker({ p, size }: { p: PlotPoint; size: number }) {
     <View
       style={{
         position: 'absolute',
-        start: p.x * size - 7,
+        left: p.x * size - 7,
         top: p.y * size - 7,
         alignItems: 'center',
       }}

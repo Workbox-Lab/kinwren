@@ -176,7 +176,7 @@ export default function SOSScreen() {
         </Card>
       ) : null}
 
-      {error ? <Banner tone="warn" title={error} /> : null}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
 
       {press ? (
         <SignalCard

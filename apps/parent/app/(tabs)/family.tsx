@@ -138,7 +138,7 @@ export default function FamilyScreen() {
             {copy.expired}
           </Text>
         ) : null}
-        {codeError ? <Banner tone="warn" title={codeError} /> : null}
+        {codeError ? <Banner tone="warn" title={codeError} announce /> : null}
         <Button
           size="lg"
           fullWidth
@@ -150,9 +150,9 @@ export default function FamilyScreen() {
 
       <Card icon="users" title={copy.peopleHeading}>
         {membersError ? (
-          <Banner tone="warn" title={copy.membersError} />
+          <Banner tone="warn" title={copy.membersError} announce />
         ) : memberError ? (
-          <Banner tone="warn" title={memberError} />
+          <Banner tone="warn" title={memberError} announce />
         ) : null}
         {!list && !membersError && <StateView kind="loading" message={copy.loading} />}
         {list?.map((m) => (

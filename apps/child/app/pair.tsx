@@ -90,7 +90,7 @@ export default function PairScreen() {
         spellCheck={false}
         maxLength={40}
       />
-      {error ? <Banner tone="warn" title={error} /> : null}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
       <Button
         size="lg"
         fullWidth

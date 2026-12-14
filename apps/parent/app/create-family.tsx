@@ -53,7 +53,7 @@ export default function CreateFamilyScreen() {
         onChangeText={setDisplayName}
         maxLength={60}
       />
-      {error ? <Banner tone="warn" title={error} /> : null}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
       <Button size="lg" fullWidth label={copy.create} onPress={submit} busy={busy} />
       <Button
         variant="quiet"

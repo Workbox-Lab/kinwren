@@ -127,3 +127,8 @@ Map, Alerts, Family, sign in, reset password, create family, Controls and Activi
 - **Not done:** an app mark or logo, day grouping in the Alerts feed, the "unseen" count on the Alerts tab, and a map picker. Places keeps its typed coordinates until its own change.
 - **Keyboard (S5, still unchecked).** Sign in, create family and Places have text fields. `Screen` sets no Android keyboard behaviour. Check TEST-PLAN L9 and J9 on a device.
 - **`StatusChip` now wraps** a long label inside the screen (the Map showed a cut-off chip for an old position).
+
+### Announcements and the Map chip (review of PR 14)
+
+- `Banner` takes `announce`: a polite live region, so TalkBack reads it when it appears. Every banner that shows the result of what the user just did sets it: wrong password, failed code, failed removal, failed acknowledge, the reset confirmation, the notification-off warning on Alerts, and the child's save and pairing errors. A banner that is on screen from the start (the best-effort note, a position notice) does not. An urgent banner always announces. Tests fail if an error banner is left silent.
+- The Map chip is green only for a fresh position. No position yet is neutral, an old one is a warning. The plot places markers with `left`, not `start`: it is geography, so east stays east in any language.
