@@ -123,18 +123,23 @@ function ChildCardView(props: {
       }}
     >
       {/* The whole top of the card opens the accuracy line. The chip, not opacity, says it is old. */}
-      <Touchable
-        label={card.name}
-        accessibilityState={{ expanded: props.expanded }}
-        onPress={props.onToggle}
-      >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
-          <Text variant="h2" style={{ flex: 1 }}>
-            {card.name}
-          </Text>
-          <Icon name={props.expanded ? 'chevron-down' : 'chevron-right'} color={colors.muted} />
-        </View>
-      </Touchable>
+      {card.accuracy ? (
+        <Touchable
+          label={card.name}
+          accessibilityState={{ expanded: props.expanded }}
+          onPress={props.onToggle}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm }}>
+            <Text variant="h2" style={{ flex: 1 }}>
+              {card.name}
+            </Text>
+            <Icon name={props.expanded ? 'chevron-down' : 'chevron-right'} color={colors.muted} />
+          </View>
+        </Touchable>
+      ) : (
+        // Nothing to open (no position yet): a plain name, not a button that does nothing.
+        <Text variant="h2">{card.name}</Text>
+      )}
       {/* Green only for a fresh position. No position at all is neutral, an old one is a warning. */}
       <StatusChip
         tone={card.freshness === 'fresh' ? 'ok' : card.freshness === 'none' ? 'default' : 'warn'}

@@ -13,6 +13,7 @@ import {
 import { forbiddenIn } from './signalCopy';
 import { CHILD_COPY } from './childCopy';
 import { PARENT_COPY } from './parentCopy';
+import { PLACES } from './schema';
 import { nextStep } from './locationSharing';
 import { SHELL_COPY } from './shellCopy';
 
@@ -131,11 +132,10 @@ describe('dark mode wiring and permissions', () => {
       'android.permission.POST_NOTIFICATIONS',
     ]);
   });
-  it('only Places is still a legacy white page in the parent app', () => {
-    // Places is rebuilt in a later change. Until then it keeps a white scene so its dark text
-    // stays readable; every other parent screen is on the design system.
+  it('the parent app has no legacy white scene left either: every screen is on the design system', () => {
     const shell = strip(read('apps/parent/src/shell.tsx'));
-    expect(shell).toContain("LEGACY_LIGHT_ROUTES: readonly string[] = ['places']");
+    expect(shell).not.toMatch(/LEGACY/);
+    expect(shell).toContain('backgroundColor: theme.colors.bg');
     const root = strip(read('apps/parent/app/_layout.tsx'));
     expect(root).not.toMatch(/LEGACY/);
     expect(root).toContain('contentStyle: { backgroundColor: theme.colors.bg }');
@@ -220,19 +220,17 @@ export function textInputProblems(file: string, source: string): string[] {
   return out;
 }
 
-describe('legacy screens: every TextInput has a text colour (dark mode)', () => {
+describe('every TextInput has a text colour and a placeholder colour (dark mode)', () => {
   const files = [
     ...['child', 'parent'].flatMap((a) => [
       ...listFiles(`apps/${a}/app`),
       ...listFiles(`apps/${a}/src`),
     ]),
-    'packages/shared/src/ui.tsx',
     'packages/ui/src/TextField.tsx',
   ];
-  it('finds the Places form and the shared TextField', () => {
+  it('finds the themed TextField, the only TextInput left', () => {
     const withInputs = files.filter((f) => read(f).includes('<TextInput'));
-    expect(withInputs).toContain('apps/parent/app/(tabs)/places.tsx');
-    expect(withInputs).toContain('packages/shared/src/ui.tsx');
+    expect(withInputs).toEqual(['packages/ui/src/TextField.tsx']);
   });
   it.each(files.filter((f) => read(f).includes('<TextInput')))('%s', (f) => {
     expect(textInputProblems(f, read(f))).toEqual([]);
@@ -469,6 +467,7 @@ describe('child About notice and the location action buttons', () => {
 // Guards for the parent screens (design PR 4). Read from the source: nothing here runs on a phone.
 const parentScreens = [
   'apps/parent/app/(tabs)/map.tsx',
+  'apps/parent/app/(tabs)/places.tsx',
   'apps/parent/app/(tabs)/alerts.tsx',
   'apps/parent/app/(tabs)/family.tsx',
   'apps/parent/app/sign-in.tsx',
@@ -495,14 +494,14 @@ describe('parent screens are on the design system', () => {
       expect(strip(read(f)), f).not.toMatch(/allowFontScaling|maxFontSizeMultiplier/);
     }
   });
-  it('the only TextInput left in the parent app is on Places (legacy, with its own colours)', () => {
-    const withInput = listFiles('apps/parent/app')
-      .concat(listFiles('apps/parent/src'))
-      .filter((f) => read(f).includes('<TextInput'));
-    expect(withInput).toEqual(['apps/parent/app/(tabs)/places.tsx']);
-  });
-  it('the only tab left on a white page is Places', () => {
-    expect(PARENT_TABS.map((t) => t.route)).toContain('places');
+  it('no screen has a TextInput of its own: every field is the themed TextField', () => {
+    const withInput = [
+      ...listFiles('apps/parent/app'),
+      ...listFiles('apps/parent/src'),
+      ...listFiles('apps/child/app'),
+      ...listFiles('apps/child/src'),
+    ].filter((f) => read(f).includes('<TextInput'));
+    expect(withInput).toEqual([]);
   });
 });
 
@@ -585,6 +584,10 @@ describe('parent Map', () => {
     expect(src()).not.toContain('card.dim');
     expect(src()).toContain('label={PARENT_COPY.map.openInMaps}');
     expect(src()).toContain('accessibilityState={{ expanded: props.expanded }}');
+  });
+  it('the name row is a button only when there is an accuracy line to open', () => {
+    expect(src()).toContain('{card.accuracy ? (\n        <Touchable');
+    expect(src()).toContain('<Text variant="h2">{card.name}</Text>');
   });
   it('keeps the "never live" note and has no stale "not built yet" sentence', () => {
     expect(src()).toContain('copy.note');
@@ -696,5 +699,67 @@ describe('parent Map chip and plot', () => {
   it('places markers with left, not start: the plot is geography, east stays east in any language', () => {
     expect(src()).toContain('left: p.x * size');
     expect(src()).not.toMatch(/\bstart:/);
+  });
+});
+
+describe('parent Places', () => {
+  const src = () => strip(read('apps/parent/app/(tabs)/places.tsx'));
+  it('has four themed fields with a visible label each, and no TextInput of its own', () => {
+    expect(src()).not.toContain('<TextInput');
+    expect(src().match(/<TextField\b/g)).toHaveLength(4);
+    for (const l of ['copy.nameLabel', 'copy.latLabel', 'copy.lngLabel', 'copy.radiusLabel']) {
+      expect(src(), l).toContain(`label={${l}}`);
+    }
+  });
+  it('asks before deleting a place, and the delete control is a labelled 48 dp icon button', () => {
+    const code = src();
+    expect(code).toContain('Alert.alert(copy.deleteTitle(placeName), copy.deleteBody');
+    expect(code).toContain('onPress={() => confirmDelete(p.id, p.name)}');
+    expect(code).toContain('label={copy.delete(p.name)}');
+    // deletePlace is only called from inside the confirmation.
+    expect(code.match(/deletePlace\(/g)).toHaveLength(1);
+    expect(code.indexOf('deletePlace(')).toBeGreaterThan(code.indexOf('Alert.alert('));
+  });
+  it('states the geofence limits where the parent sees them', () => {
+    expect(code_note()).toContain('a few minutes late');
+    expect(code_note()).toContain(`smallest radius is ${PLACES.minRadiusM} m`);
+    expect(code_note()).toContain(`up to ${PLACES.maxPerFamily} places`);
+    expect(src()).toContain('copy.note(PLACES.minRadiusM, PLACES.maxPerFamily)');
+    expect(src()).toContain('helper={copy.radiusHelper(PLACES.minRadiusM, PLACES.maxRadiusM)}');
+  });
+  it('keeps the coordinates behind a disclosure and offers a child position first', () => {
+    const code = src();
+    expect(code).toContain('label={showCoords ? copy.hideCoords : copy.enterCoords}');
+    expect(code.indexOf('copy.standingHere')).toBeLessThan(code.indexOf('label={copy.nameLabel}'));
+    expect(code).toContain('copy.useChild(r.card.name');
+  });
+  it('cannot save past the limit, and a save error is announced', () => {
+    expect(src()).toContain('disabled={full}');
+    expect(src()).toContain('<Banner tone="warn" title={message} announce />');
+  });
+});
+const code_note = () => PARENT_COPY.places.note(PLACES.minRadiusM, PLACES.maxPerFamily);
+
+describe('the old UI is gone and the device checklist points at real rows', () => {
+  it('has no packages/shared/src/ui.tsx and does not export it', () => {
+    expect(existsSync(join(ROOT, 'packages/shared/src/ui.tsx'))).toBe(false);
+    expect(read('packages/shared/src/index.ts')).not.toMatch(/from '\.\/ui'/);
+  });
+  it('TEST-PLAN section M only names rows that exist in sections J, K, L and Places', () => {
+    const plan = read('docs/TEST-PLAN-ANDROID.md');
+    const m = plan.slice(
+      plan.indexOf('## M. Final device pass'),
+      plan.indexOf('## What this plan does not cover'),
+    );
+    expect(m.length).toBeGreaterThan(1000);
+    const refs = new Set(
+      [...m.matchAll(/\|[^|]*\|[^|]*\|[^|]*\|\s*([^|]*?)\s*\|\s*$/gm)].flatMap((x) =>
+        [...x[1]!.matchAll(/\b([JKLP]\d+)\b/g)].map((y) => y[1]!),
+      ),
+    );
+    expect(refs.size).toBeGreaterThan(15);
+    for (const id of refs) {
+      expect(plan, id).toMatch(new RegExp(`^\\| ${id}\\s+\\|`, 'm'));
+    }
   });
 });

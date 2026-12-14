@@ -96,6 +96,9 @@ await build({
               ? join(oldDir, 'apps/parent/src/ComingLater.tsx')
               : join(root, 'apps/parent/src/ComingLater.tsx'),
         }));
+        b.onResolve({ filter: /shared\/src\/ui$/ }, () => ({
+          path: join(oldDir, 'packages/shared/src/ui.tsx'),
+        }));
         b.onResolve({ filter: /shared\/src\/TransparencyCard$/ }, () => ({
           path: join(oldDir, oldCard),
         }));

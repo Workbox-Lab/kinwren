@@ -99,6 +99,42 @@ export const PARENT_COPY = {
     signOut: 'Sign out',
   },
 
+  places: {
+    noFamilyTitle: 'No family selected',
+    noFamilyBody: 'Sign in and choose a family to set places.',
+    errorTitle: 'Cannot show places',
+    errorBody:
+      'Kinwren could not read the places. If you were removed from this family, you no longer have access.',
+    /** The limits are stated plainly: a place alert is late, and a small circle is not reliable. */
+    note: (minRadius: number, maxPlaces: number) =>
+      `Your child sees these places. Alerts need two position updates in a row on the other side, so they can arrive a few minutes late. The smallest radius is ${minRadius} m because phone positions are not precise enough for less. You can have up to ${maxPlaces} places.`,
+    empty: 'No places yet. Add one below.',
+    subtitle: (kind: string, radius: number) => `${kind}, radius ${radius} m`,
+    delete: (name: string) => `Delete ${name}`,
+    deleteTitle: (name: string) => `Delete ${name}?`,
+    deleteBody:
+      'The place is removed for everyone in the family, and arrive and leave alerts for it stop.',
+    deleteConfirm: 'Delete place',
+    cancel: 'Cancel',
+    addHeading: 'Add a place',
+    standingHere: 'Standing at the place? Use a child\u2019s last known position:',
+    useChild: (name: string, age: string) => `Use ${name}\u2019s last known position (${age})`,
+    kindLabel: 'What kind of place',
+    nameLabel: 'Name',
+    nameHelper: (defaultName: string) => `If you leave it empty the name is ${defaultName}.`,
+    enterCoords: 'Enter coordinates yourself',
+    hideCoords: 'Hide coordinates',
+    positionSet: (lat: string, lng: string) => `Position set: ${lat}, ${lng}`,
+    latLabel: 'Latitude',
+    lngLabel: 'Longitude',
+    radiusLabel: 'Radius in metres',
+    radiusHelper: (min: number, max: number) =>
+      `At least ${min} m: phone positions are not precise enough for less. At most ${max} m.`,
+    full: 'You have the most places allowed. Delete one first.',
+    save: 'Save place',
+    saveFailed: 'Could not save the place.',
+  },
+
   controls: {
     title: 'No controls yet',
     body: 'Screen time limits and app limits are not built yet. Enforced app blocking is not promised: Android and Google Play restrict it.',

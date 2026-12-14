@@ -98,7 +98,11 @@ export const PAIRS: readonly PairSpec[] = [
   n('border on soft info', 'border', 'info.bg'),
   n('border on soft warn', 'border', 'warn.bg'),
   n('border on soft danger', 'border', 'danger.bg'),
-  n('tab dot ring (onSos) against the dot, on the active tab pill', 'onSos', 'sos'),
+  n(
+    'tab dot: white ring (onSos) against the SOS-red dot, so it shows on the active tab pill',
+    'onSos',
+    'sos',
+  ),
   n('SOS fill on screen background', 'sos', 'bg'),
   n('SOS fill on card', 'sos', 'surface'),
   n('primary fill on screen background', 'primary', 'bg'),

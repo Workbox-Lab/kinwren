@@ -1,5 +1,6 @@
 // Stand-in for @kinwren/shared in the screen preview: the real pure modules, plus fixed answers
 // for the few things that need Firebase. Preview only; never imported by the apps.
+// Old UI: removed from the tree, so the build script always supplies it from git (before screens).
 export * from '../../../shared/src/ui';
 export * from '../../../shared/src/signalCopy';
 export * from '../../../shared/src/signalFlow';
@@ -31,6 +32,8 @@ export const createPairingCode = async () => ({ code: 'K7M2Q9XD4P', expiresAt: D
 export const removeMember = async () => {};
 export const signOutAndClear = async () => {};
 export const ackSignal = async () => {};
+export const savePlace = async () => {};
+export const deletePlace = async () => {};
 export const createFamily = async () => ({ familyId: 'f' });
 export const signInWithEmail = async () => {};
 export const signUpWithEmail = async () => {};

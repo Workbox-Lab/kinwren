@@ -317,3 +317,13 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **Not decided.** Day grouping and an unseen count on Alerts (needs a stored marker), a logo, and how to handle the Android keyboard on the forms (check TEST-PLAN L9).
 
 **Not proven.** Nothing ran on a phone: TalkBack on the cards and the code, font scale, dark mode, the keyboard, the plot at 320 dp, the acknowledge flow with two parents. See TEST-PLAN section L.
+
+## 30. Places and polish: the last screen moves (design PR 5)
+
+**What changed.** The parent Places screen is on `@kinwren/ui`. No screen uses the old UI, so `packages/shared/src/ui.tsx` and the parent `LEGACY_LIGHT_ROUTES` are deleted. A test fails if either returns, or if a `TextInput` appears outside the themed `TextField`. No backend, rules, signal logic, permission or dependency changed.
+
+**Places.** Deleting a place now asks first (it deleted on one tap). The geofence limits are on the screen in plain words (a few minutes late, 150 m smallest radius, up to 10 places) and again beside the radius field. A child's last known position is the first way to set a place, and typed coordinates sit behind a disclosure.
+
+**The redesign is complete.** Decisions 26 to 30 record each step. What was never decided or never done, so it is not hidden: a logo and app icon (no mark exists), day grouping and an unseen count on Alerts (needs a stored marker), step-by-step permission help on the child Location screen (needs the owner's wording), a map picker for Places (the product draws no map), and a child look that is more playful than teal and rounder corners.
+
+**Still unproven.** Nothing in decisions 26 to 30 has run on a phone. TEST-PLAN section M collects every check in one place, in the order a person should run it.
