@@ -1,11 +1,7 @@
 import {
-  Button,
-  EmptyState,
-  ErrorText,
-  Screen,
+  PARENT_COPY,
   auth,
   codeCountdown,
-  colors,
   createPairingCode,
   friendlyError,
   memberList,
@@ -15,9 +11,20 @@ import {
   useFamilySession,
   type MemberListItem,
 } from '@kinwren/shared';
+import {
+  Banner,
+  Button,
+  Card,
+  EmptyState,
+  ListRow,
+  Screen,
+  StateView,
+  Text,
+  useTheme,
+} from '@kinwren/ui';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { ComingLater } from '../../src/ComingLater';
 import { useMembers, useNow } from '../../src/useFamilyData';
 
@@ -28,6 +35,7 @@ interface ShownCode {
 }
 
 export default function FamilyScreen() {
+  const { colors, spacing, radii } = useTheme();
   const familyId = useFamilySession();
   const me = auth().currentUser;
   const { members, error: membersError } = useMembers(familyId);
@@ -61,7 +69,7 @@ export default function FamilyScreen() {
   function confirmRemove(item: MemberListItem) {
     const text = removeConfirmation(item);
     Alert.alert(text.title, text.body, [
-      { text: 'Cancel', style: 'cancel' },
+      { text: PARENT_COPY.family.cancel, style: 'cancel' },
       {
         text: text.confirmLabel,
         style: 'destructive',
@@ -78,120 +86,105 @@ export default function FamilyScreen() {
   }
 
   function confirmSignOut() {
-    Alert.alert('Sign out?', 'You will need your email and password to sign in again.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', onPress: () => me && void signOutAndClear(me.uid) },
+    Alert.alert(PARENT_COPY.family.signOutTitle, PARENT_COPY.family.signOutBody, [
+      { text: PARENT_COPY.family.cancel, style: 'cancel' },
+      { text: PARENT_COPY.family.signOut, onPress: () => me && void signOutAndClear(me.uid) },
     ]);
   }
 
+  const copy = PARENT_COPY.family;
   if (!familyId || !me) {
     return (
-      <Screen>
-        <EmptyState title="No family" body="Sign in to see your family." />
+      <Screen topInset={false} bottomInset={false}>
+        <EmptyState icon="users" title={copy.noFamilyTitle} body={copy.noFamilyBody} />
       </Screen>
     );
   }
   const list = members ? memberList(members, me.uid) : null;
 
   return (
-    <ScrollView>
-      <Screen>
-        <Text style={styles.heading} accessibilityRole="header">
-          Add a child's phone
-        </Text>
-        <Text style={styles.note}>
-          Make a code and give it to your child. The code works once and stops working after 15
-          minutes. When your child types it into Kinwren, their phone joins this family. Only share
-          it with the child. Anyone who has it can join in that time.
+    <Screen topInset={false} bottomInset={false}>
+      <Card icon="key" title={copy.addHeading}>
+        <Text variant="small" tone="muted">
+          {copy.addNote}
         </Text>
         {visible && countdown ? (
-          <View style={styles.codeBox}>
+          <View
+            style={{
+              borderWidth: 2,
+              borderColor: colors.primary,
+              backgroundColor: colors.primarySoft,
+              borderRadius: radii.md,
+              padding: spacing.lg,
+              alignItems: 'center',
+              gap: spacing.xs,
+            }}
+          >
+            {/* Not selectable on purpose: the code is typed on the child's phone, never copied. */}
             <Text
-              style={styles.code}
+              variant="display"
               selectable={false}
-              accessibilityLabel={`Code ${visible.code.split('').join(' ')}`}
+              accessibilityLabel={copy.codeSpoken(visible.code.split('').join(' '))}
+              style={{ fontFamily: 'monospace', letterSpacing: 2 }}
             >
               {visible.code}
             </Text>
-            <Text style={styles.note}>Expires in {countdown.label}</Text>
+            <Text variant="small" tone="muted">
+              {copy.expiresIn(countdown.label)}
+            </Text>
           </View>
         ) : shown ? (
-          <Text style={styles.note}>That code has expired. Make a new one.</Text>
+          <Text variant="small" tone="muted">
+            {copy.expired}
+          </Text>
         ) : null}
-        <ErrorText>{codeError}</ErrorText>
+        {codeError ? <Banner tone="warn" title={codeError} /> : null}
         <Button
-          label={visible ? 'Make a new code' : 'Make a code for a child'}
+          size="lg"
+          fullWidth
+          label={visible ? copy.makeNewCode : copy.makeCode}
           onPress={makeCode}
           busy={busy === 'code'}
         />
+      </Card>
 
-        <Text style={styles.heading} accessibilityRole="header">
-          People in this family
-        </Text>
-        <ErrorText>
-          {membersError
-            ? 'Cannot show the family. If you were removed, you no longer have access.'
-            : memberError}
-        </ErrorText>
-        {!list && !membersError && <Text style={styles.note}>Loading.</Text>}
+      <Card icon="users" title={copy.peopleHeading}>
+        {membersError ? (
+          <Banner tone="warn" title={copy.membersError} />
+        ) : memberError ? (
+          <Banner tone="warn" title={memberError} />
+        ) : null}
+        {!list && !membersError && <StateView kind="loading" message={copy.loading} />}
         {list?.map((m) => (
-          <View key={m.uid} style={styles.row}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.name}>
-                {m.name}
-                {m.isSelf ? ' (you)' : ''}
-              </Text>
-              <Text style={styles.note}>
-                {m.roleLabel}, ending {m.idTail}
-              </Text>
-            </View>
+          <View key={m.uid} style={{ gap: spacing.xs }}>
+            <ListRow
+              title={`${m.name}${m.isSelf ? copy.you : ''}`}
+              subtitle={copy.memberLine(m.roleLabel, m.idTail)}
+            />
             {m.canRemove && (
               <Button
-                label={`Remove ${m.name}`}
-                kind="danger"
+                variant="danger"
+                fullWidth
+                label={copy.remove(m.name)}
                 onPress={() => confirmRemove(m)}
                 busy={busy === m.uid}
               />
             )}
           </View>
         ))}
-        <Text style={styles.note}>
-          Removing a child's phone stops it sharing its location with you and signs it out of
-          Kinwren. It is the only way to stop sharing from your side.
+        <Text variant="small" tone="muted">
+          {copy.removeNote}
         </Text>
+      </Card>
 
-        <ComingLater />
+      <ComingLater />
 
-        <Text style={styles.heading} accessibilityRole="header">
-          Your account
+      <Card icon="lock" title={copy.accountHeading}>
+        <Text variant="small" tone="muted">
+          {copy.signedInAs(me.email ?? copy.emailFallback)}
         </Text>
-        <Text style={styles.note}>Signed in as {me.email ?? 'your email account'}</Text>
-        <Button label="Sign out" kind="secondary" onPress={confirmSignOut} />
-      </Screen>
-    </ScrollView>
+        <Button variant="secondary" fullWidth label={copy.signOut} onPress={confirmSignOut} />
+      </Card>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  heading: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 12 },
-  note: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-  codeBox: {
-    borderWidth: 2,
-    borderColor: colors.accent,
-    borderRadius: 12,
-    padding: 16,
-    alignItems: 'center',
-    gap: 4,
-  },
-  code: { fontSize: 32, fontWeight: '700', letterSpacing: 2, color: colors.ink },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: 12,
-  },
-  name: { fontSize: 16, fontWeight: '600', color: colors.ink },
-});

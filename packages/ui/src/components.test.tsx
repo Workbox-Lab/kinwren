@@ -292,6 +292,25 @@ describe('qualifier lines stay visible until a press or alert is finished (revie
     expect(screen.getByText('1 min ago')).toBeTruthy();
   });
 
+  it('a seen SOS with keepLines keeps every line and offers no toggle (position and "call" stay)', () => {
+    const v = describeAlert(alert('acknowledged'), T + 60_000);
+    ui(
+      <AlertCard
+        kind="sos"
+        state="seen"
+        title={v.title}
+        lines={v.lines}
+        keepLines={v.lines.length}
+        absoluteTime="14:02:11"
+        relativeTime="1 min ago"
+        showDetailsLabel={G.detailsShow}
+        hideDetailsLabel={G.detailsHide}
+      />,
+    );
+    for (const line of v.lines) expect(screen.getByText(line)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: G.detailsShow })).toBeNull();
+  });
+
   it('a seen alert folds its later lines behind a toggle', () => {
     const v = alertCard(alert('acknowledged'), 'seen');
     expect(screen.getByText(v.lines[0]!)).toBeTruthy();

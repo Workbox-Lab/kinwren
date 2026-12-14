@@ -18,8 +18,10 @@ export function StatusChip(props: { tone?: Tone; icon: IconName; label: string }
         flexDirection: 'row',
         alignItems: 'center',
         alignSelf: 'flex-start',
+        maxWidth: '100%',
         gap: 6,
         minHeight: 28,
+        paddingVertical: 2,
         paddingHorizontal: theme.spacing.md,
         borderRadius: theme.radii.pill,
         borderWidth: 1,
@@ -28,7 +30,7 @@ export function StatusChip(props: { tone?: Tone; icon: IconName; label: string }
       }}
     >
       <Icon name={props.icon} size={16} color={look.fg} />
-      <Text variant="caption" chrome style={{ color: look.fg }}>
+      <Text variant="caption" chrome style={{ color: look.fg, flexShrink: 1 }}>
         {props.label}
       </Text>
     </View>

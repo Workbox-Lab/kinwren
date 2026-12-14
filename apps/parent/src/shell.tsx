@@ -12,7 +12,7 @@ type TabBarProps = Parameters<TabBarFn>[0];
  * chrome around them (header, tab bar) and the new screens follow the phone's dark setting.
  * Delete a route from this list when its screen is rebuilt on `@kinwren/ui`.
  */
-export const LEGACY_LIGHT_ROUTES: readonly string[] = ['map', 'alerts', 'places', 'family'];
+export const LEGACY_LIGHT_ROUTES: readonly string[] = ['places'];
 export const LEGACY_SCENE_BACKGROUND = '#ffffff';
 
 /** Maps the router's tab state to the shared TabBar. Pressing a tab only navigates. */

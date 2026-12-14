@@ -26,4 +26,5 @@ export * from './signalFlow';
 export * from './signalCopy';
 export * from './shellCopy';
 export * from './childCopy';
+export * from './parentCopy';
 export * from './noticeLayout';
