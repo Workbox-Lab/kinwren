@@ -9,6 +9,7 @@ An open-source family safety app for Android, in the spirit of Life360. A parent
 - **Parent app** (`apps/parent`): Map, Alerts, Controls and Activity tabs.
 - **Child app** (`apps/child`): SOS, check-in, screen time and family chat tabs, plus a Home page that always shows the child what Kinwren can see on their phone.
 - **Shared package** (`packages/shared`): the data model, the list of data Kinwren handles, and all Firebase access. Apps do not talk to Firebase directly.
+- **UI package** (`packages/ui`): design tokens and presentation components. No screen uses it yet; see `docs/DESIGN.md`.
 - **Firebase Functions** (`functions`) and **Firestore rules** (`firebase`).
 
 Android only. iOS is not configured and is not planned for this round.

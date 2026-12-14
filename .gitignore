@@ -43,3 +43,7 @@ ui-debug.log
 functions/lib/
 .firebase/
 .firebaserc
+
+# Component gallery output (npm run preview / screenshots in packages/ui)
+packages/ui/preview/dist/
+packages/ui/preview/screenshots/

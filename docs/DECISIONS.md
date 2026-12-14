@@ -259,3 +259,21 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 ## 25. Android toolchain alignment (compileSdk 37, Kotlin 2.4.0)
 
 `@react-native-firebase/auth` 27.2 pulls `firebase-auth` 25.0.0, whose Kotlin metadata is 2.4.0. Expo SDK 58 and React Native 0.88 build with Kotlin 2.2.0, which cannot read it. Both apps now set `kotlinVersion: '2.4.0'` in `expo-build-properties`, which is the same version React Native Firebase itself defaults to. No `-Xskip-metadata-version-check` or other bypass is used. Several Expo 58 modules also require `compileSdk` 37, so `compileSdkVersion` is 37 while `targetSdkVersion` stays 36 (target behaviour is unchanged). `.gitignore` now covers `google-services*.json` except `google-services.example.json`.
+
+## 26. Design system foundation (`@kinwren/ui`)
+
+**One new package, no visible change.** The redesign starts with `packages/ui`: tokens, themes, 16 components and 31 icons, tested under `react-native-web`. It is added beside `packages/shared/src/ui.tsx`, which stays as it is. No screen imports it, no screen file changed, and `userInterfaceStyle`, `expo-system-ui`, the `StatusBar` change and a `ui.tsx` shim are **not** part of this step (they would change what users see: a dark phone would get a dark header over white screens). They move to the shell change. The only app changes are `react-native-svg` (SDK-pinned, `npx expo install`) in both `package.json` files and the lockfile. It adds no permission but needs a new dev-client build per app before a screen can use it.
+
+**Two personalities, one family.** The parent app keeps forest green, the child app gets teal and rounder shapes and larger body text. Neutrals, status colours, SOS red and type are shared. Light and dark both exist; the apps follow the phone later.
+
+**Contrast is data.** Every colour pair a component draws is a row in `contrast.ts` and is tested in all four themes. `border` was darkened (the first value failed 3:1 on the background and soft primary). `sun` is decoration only and is kept out of the palette.
+
+**Copy cannot hide in components.** Components take every visible string as a prop (a parser test enforces it). The forbidden-phrase scan now covers `packages/ui/src`, `apps/child/src`, the screens the redesign will rebuild and the gallery sample words. `home.tsx` already contains "always" and is pinned in the test until it is rebuilt.
+
+**SOS Cancel (owner ruling).** Cancel stays a secondary-style button placed away from where the SOS button sat, and the countdown is the focal element, so a second tap on the same spot cannot cancel an SOS by accident. `armStep` is unchanged. `HoldRing` is presentation only and derives progress from props; it has no timer.
+
+**Status cards show every qualifier.** `SignalCard` and `AlertCard` keep all lines visible until a press or alert is finished, and show both the exact and relative time.
+
+**Font scaling.** Only fixed-size chrome is capped (1.3). Body text is never capped.
+
+**Limits.** English only. Targets are asserted on style props, not measured. Nothing ran on a phone; TalkBack, font scale on a device, dark-mode flash and real insets are unproven. The gallery is a browser rendering, compared by eye. Details: `docs/DESIGN.md`.

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { describeAlert, type AlertWithId } from './alertsModel';
@@ -10,6 +10,7 @@ import { SIGNAL, type SignalAlertDoc, type SignalKind } from './schema';
 import { describeLocationForSos, describeSignal } from './signalFlow';
 import { FORBIDDEN_PHRASES, SIGNAL_COPY, forbiddenIn } from './signalCopy';
 import type { Outcome } from './signalQueue';
+import { GALLERY_COPY } from '../../ui/src/galleryCopy';
 
 const ROOT = resolve(__dirname, '../../..');
 const T = 1_800_000_000_000;
@@ -33,6 +34,7 @@ function childStrings(): string[] {
   walk(SIGNAL_COPY);
   walk(PAIRING_NOTICE);
   walk(DISCLOSURE);
+  walk(GALLERY_COPY);
   for (const c of CAPABILITIES) out.push(c.title, c.childText);
 
   const kinds: SignalKind[] = ['sos', 'pickup', 'ok'];
@@ -221,6 +223,55 @@ describe('copy: the source of every SOS and check-in screen', () => {
     it(`${rel} has no forbidden phrase`, () => {
       const text = stripComments(readFileSync(join(ROOT, rel), 'utf8'));
       expect(forbiddenIn(text)).toEqual([]);
+    });
+  }
+});
+
+// The design system (docs/DESIGN.md) widens the scan: every file that can put words on a child's
+// or a parent's screen, including the new component package and screens that do not exist yet.
+const isTest = (f: string) => /\.test\.tsx?$/.test(f);
+const rel = (f: string) => f.slice(ROOT.length + 1);
+
+describe('copy: the new component package and the child app source', () => {
+  const sources = [
+    ...files(join(ROOT, 'packages/ui/src'), ['.ts', '.tsx'])
+      .filter((f) => !isTest(f))
+      .map(rel),
+    ...files(join(ROOT, 'apps/child/src'), ['.ts', '.tsx'])
+      .filter((f) => !isTest(f))
+      .map(rel),
+  ];
+  it('finds the files', () => {
+    expect(sources.filter((f) => f.startsWith('packages/ui/src/')).length).toBeGreaterThan(15);
+    expect(sources.filter((f) => f.startsWith('apps/child/src/')).length).toBeGreaterThan(5);
+  });
+  for (const f of sources) {
+    it(`${f} has no forbidden phrase`, () => {
+      expect(forbiddenIn(stripComments(readFileSync(join(ROOT, f), 'utf8')))).toEqual([]);
+    });
+  }
+});
+
+describe('copy: screens the redesign will rebuild', () => {
+  // Existing screens that already hold a forbidden phrase are pinned here, not hidden: the test
+  // fails if the phrase is removed (delete the entry then) or if a new one appears. A screen that
+  // does not exist yet is scanned from the day it is added.
+  const KNOWN: Record<string, string[]> = {
+    // "This page always shows what it can see on this phone." Reworded when the screen is rebuilt.
+    'apps/child/app/(tabs)/home.tsx': ['\\balways\\b'],
+  };
+  const screens = [
+    'apps/child/app/(tabs)/home.tsx',
+    'apps/child/app/(tabs)/location.tsx',
+    'apps/child/app/(tabs)/about.tsx',
+    'apps/child/app/pair.tsx',
+    'apps/parent/app/(tabs)/family.tsx',
+  ];
+  for (const f of screens) {
+    const exists = existsSync(join(ROOT, f));
+    it.skipIf(!exists)(`${f} has only the pinned forbidden phrases`, () => {
+      const text = stripComments(readFileSync(join(ROOT, f), 'utf8'));
+      expect(forbiddenIn(text)).toEqual(KNOWN[f] ?? []);
     });
   }
 });

@@ -1,0 +1,78 @@
+# Design system (`@kinwren/ui`)
+
+Status: foundation only. The package exists and is tested. **No screen uses it yet** and no screen file changed, so neither app looks different. Screens move over in later changes (see DECISIONS 26). Nothing here has run on a phone.
+
+## Where it lives and what it may do
+
+- `packages/ui`, package `@kinwren/ui`. Pure presentation: React Native components, tokens and icons. No Firebase, no copy.
+- It sits **beside** `packages/shared/src/ui.tsx`, which is untouched. Nothing imports `@kinwren/ui` yet.
+- Peer dependencies: `react`, `react-native`, `react-native-svg`, `react-native-safe-area-context`. The root `workspaces` glob already covers `packages/*`. Both apps list `react-native-svg` (installed with `npx expo install`, SDK version 15.16.0). It adds no permission, but a native module needs **one new dev-client build per app** before any screen can use it.
+- English only. Strings are not translated in this redesign. Every visible string is a prop, and the words live in scanned copy objects, so a later extraction is mechanical.
+- Icon and spacing props use `start` and `end`, never `left` and `right` (a test fails on the second), so right-to-left needs no rewrite.
+
+## Words: where they come from (copy guard)
+
+Components contain **no hard-coded visible text**. A test parses every `.tsx` in `packages/ui/src` and fails on JSX text or a literal `accessibilityLabel`, `accessibilityHint`, `placeholder`, `title`, `label` or `alt`. Screens pass strings from exported copy objects (`SIGNAL_COPY`, `PAIRING_NOTICE`, `DISCLOSURE`, `CAPABILITIES`, and a new object for any new wording).
+
+`packages/shared/src/signalCopy.test.ts` scans for `FORBIDDEN_PHRASES`:
+
+- the source of `packages/ui/src/**` and `apps/child/src/**` (new);
+- `home.tsx`, `location.tsx`, `about.tsx`, `pair.tsx` (child) and `family.tsx` (parent). `about.tsx` does not exist yet and is scanned from the day it is added. `home.tsx` currently says "always shows" and that phrase is **pinned** in the test (it fails when the phrase is removed, so the pin gets deleted then);
+- `GALLERY_COPY`, the sample words the gallery and component tests use.
+
+## Colour
+
+Two schemes (light, dark) and two personalities. Neutrals, status colours and SOS are shared; only `primary`, `primaryPressed` and `primarySoft` differ.
+
+| Personality | Light primary | Dark primary |
+| ----------- | ------------- | ------------ |
+| parent      | `#1C5A44`     | `#6FCBA3`    |
+| child       | `#0F6B73`     | `#5FD0D8`    |
+
+Values are in `packages/ui/src/tokens.ts`. Changes from the first design spec:
+
+- `border` light is `#7C8796` (was `#8A95A3`, which is 2.81:1 on the background and 2.61:1 on soft primary). It now passes 3:1 on every surface, soft primary and soft status backgrounds included (lowest 3.13).
+- Child dark `primarySoft` is `#0F3034` so the border passes 3:1 on it. Other dark soft and pressed values the spec left open were chosen and are tested.
+- `sun` (`#F2B84B`, 1.79:1 on white) is **decoration only**. It is not in the palette components read from. It lives in `DECORATION`, and a test allows it in `tokens.ts` and the empty-state illustration only and rejects it as a `color`.
+
+### Contrast is data, and tested
+
+`packages/ui/src/contrast.ts` lists every pair as data (`PAIRS`, 41 rows: use, foreground, background, kind). Each row is checked in all four combinations (164 checks). Text needs 4.5:1. Non-text (borders, focus ring, the SOS fill) needs 3:1. A new component that puts a colour on another surface adds its pair there first. The three groups the review found missing are in the list: border on the background and on soft primary, muted text on the soft status backgrounds, and `sun` (its ratios are asserted to stay under 3:1).
+
+Rules: no opacity to express state (a test rejects `opacity:` in the source); a status is an icon, a word and a colour, never colour alone (`StatusChip` requires `icon`).
+
+## Type, spacing, shape, targets
+
+- Type scale: `display h1 h2 body bodyStrong small caption`; the child personality is one step larger. System font. Nothing under 12.
+- **Font scaling:** body text is never capped. Only fixed-size chrome (`StatusChip`, later tab labels and the word in the SOS circle) passes `chrome` and stops at 1.3 (`CHROME_FONT_CAP`). A test checks that a chip is capped and body text is not. Text containers use `minHeight`, not `height`.
+- Spacing 4, 8, 12, 16, 24, 32, 48. Radii step up one size for the child. Cards are flat with a 1 dp border.
+- **Targets:** every `Touchable` is at least 48 dp tall and wide whatever it is asked for (`touchableStyle`). Parent buttons 48 and 56, child buttons 56 and 64. This is asserted **on style props** in a DOM. It is not measured layout: a parent view that squeezes a target is not caught, and nothing was measured on a phone.
+- `Screen` caps content at 560 dp wide.
+
+## Icons
+
+31 Lucide icons are vendored in `src/icons/elements.ts` as element lists (paths, circles, rects, lines) on a 24 dp grid, 2 dp round stroke. Three names changed in Lucide, so local names map to current ones (`alert-octagon` is `octagon-alert`, `alert-triangle` is `triangle-alert`, `check-circle` is `circle-check`; `home` is `house`, `trash` is `trash-2`). `NOTICE` carries the Lucide ISC licence and the Feather MIT notice. Icons are decorative: hidden from TalkBack (`importantForAccessibility="no-hide-descendants"`). A standalone icon button is a `Touchable` with a label.
+
+## Components
+
+`ThemeProvider` and `useTheme`, `Text`, `Touchable`, `Button` (primary, secondary, quiet, danger, sos), `Card`, `ListRow`, `StatusChip`, `Banner`, `AlertCard`, `SignalCard`, `HoldRing`, `EmptyState`, `StateView`, `TextField`, `ChipGroup`, `Screen`, `Icon`. `TabBar` and `ConfirmDialog` are not built yet.
+
+### SOS: Cancel and the hold ring (binding for the SOS screen)
+
+- **No behaviour change to `armStep`.** Hold time, cancel window and effects stay as in DECISIONS 24.
+- During the cancel window Cancel is a **secondary-style** button, **placed away from where the SOS button sat** (top of the card). The countdown ("sends in N seconds", `SIGNAL_COPY.cancelWindow`) is the focal element, not Cancel. Reason (review M3): the SOS press and an immediate second tap land on the same spot, and a large primary Cancel there would cancel a real SOS by accident. Spec item 6.1.1 ("large filled Cancel, 64 dp, in the SOS button's place") is replaced by this.
+- `HoldRing` is presentation only. It takes `heldMs` and `holdMs` as props and keeps **no timer**: the screen derives them from the arm state it already keeps. `armStep` alone decides when the hold ends. No animation, so reduced motion needs no special case. Hidden from screen readers; the live region says what is happening.
+
+### Status cards: qualifiers stay visible
+
+`SignalCard` (child) and `AlertCard` (parent) show **every line without a tap** until the press or alert is finished (review M5). Only a finished one (`acknowledged`, `not_sent` for a press; `seen` and `old` for an alert) may fold lines after the first behind a "details" toggle. An unknown stage counts as not finished. This keeps "a push was sent ... does not mean a parent has seen it" and "it sends only while Kinwren can run" next to the headline. Both the exact time and the time since are shown, because a relative time goes stale on an open screen.
+
+## Gallery and screenshots (not part of `npm run check`)
+
+- `npm run preview -w @kinwren/ui` builds `packages/ui/preview/dist`.
+- `npm run screenshots -w @kinwren/ui` photographs parent and child, light and dark, at 320, 360 and 411 wide into `packages/ui/preview/screenshots`. It needs Chrome (set `CHROME_PATH` if it is not the macOS default).
+- Output is gitignored and excluded from prettier, eslint and typecheck. Comparison is by eye, not asserted. The page runs under `react-native-web`, so it shows hierarchy, colour and wrapping, not TalkBack, real font scale or a real display.
+
+## Tests
+
+`packages/ui` has its own vitest setup: `react-native` is aliased to `react-native-web`, the DOM is jsdom, and `@testing-library/react` renders. Two native libraries use their ESM build and two Flow-only internals are stubbed in `packages/ui/test` (test-only). The dev dependencies are in `packages/ui` only.
