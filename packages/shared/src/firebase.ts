@@ -69,6 +69,9 @@ import {
   type Place,
   type RemoveMemberRequest,
   type RemoveMemberResponse,
+  type SendSignalRequest,
+  type SendSignalResponse,
+  type SignalDoc,
   type ReportLocationRequest,
   type ReportLocationResponse,
   type SavePlaceRequest,
@@ -353,6 +356,31 @@ export function watchOpenSos(
 /** Parent app. "I've seen this" for an SOS or pick-up. The first acknowledgement wins. */
 export const ackSignal = (request: AckSignalRequest) =>
   call<AckSignalRequest, AckSignalResponse>(CALLABLES.ackSignal, request);
+
+/**
+ * Child app. SOS, Pick me up or I'm OK. Call it through the queue (signalSender.ts), never
+ * directly: a callable does not queue offline, and the queue keeps the id that makes a retry safe.
+ */
+export const sendSignal = (request: SendSignalRequest) =>
+  call<SendSignalRequest, SendSignalResponse>(CALLABLES.sendSignal, request);
+
+/**
+ * Child app: the status document of one signal this phone sent. Missing until the family service
+ * stores it. Written only by functions, so what it says was confirmed by the server.
+ */
+export function watchSignal(
+  familyId: string,
+  childUid: string,
+  signalId: string,
+  onData: (signal: SignalDoc | null, fromCache: boolean) => void,
+  onError: OnError,
+): Unsubscribe {
+  return onSnapshot(
+    doc(firestore(), `${paths.signals(familyId, childUid)}/${signalId}`),
+    (snap) => onData(snap.exists() ? (snap.data() as SignalDoc) : null, snap.metadata.fromCache),
+    onError,
+  );
+}
 
 type PushMessage = {
   notification?: { title?: string; body?: string };
