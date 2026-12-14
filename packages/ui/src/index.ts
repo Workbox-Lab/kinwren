@@ -20,3 +20,14 @@ export { Screen, MAX_CONTENT_WIDTH } from './Screen';
 export { Icon } from './icons/Icon';
 export { ICON_ELEMENTS, LUCIDE_NAME, type IconName } from './icons/elements';
 export type { Tone } from './tone';
+export { TabBar, type TabBarItem } from './TabBar';
+export {
+  CHILD_EXTRA_ROUTES,
+  CHILD_TABS,
+  PARENT_EXTRA_ROUTES,
+  PARENT_TABS,
+  BANNER_AUTO_DISMISS_MS,
+  alertsDot,
+  bannerAutoDismissMs,
+  type RouteSpec,
+} from './shell';

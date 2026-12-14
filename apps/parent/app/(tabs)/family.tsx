@@ -18,6 +18,7 @@ import {
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ComingLater } from '../../src/ComingLater';
 import { useMembers, useNow } from '../../src/useFamilyData';
 
 /** A code lives only in this screen's state: never saved, never logged, dropped on leaving. */
@@ -158,6 +159,8 @@ export default function FamilyScreen() {
           Removing a child's phone stops it sharing its location with you and signs it out of
           Kinwren. It is the only way to stop sharing from your side.
         </Text>
+
+        <ComingLater />
 
         <Text style={styles.heading} accessibilityRole="header">
           Your account

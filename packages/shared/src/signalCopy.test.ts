@@ -10,6 +10,7 @@ import { SIGNAL, type SignalAlertDoc, type SignalKind } from './schema';
 import { describeLocationForSos, describeSignal } from './signalFlow';
 import { FORBIDDEN_PHRASES, SIGNAL_COPY, forbiddenIn } from './signalCopy';
 import type { Outcome } from './signalQueue';
+import { SHELL_COPY } from './shellCopy';
 import { GALLERY_COPY } from '../../ui/src/galleryCopy';
 
 const ROOT = resolve(__dirname, '../../..');
@@ -35,6 +36,7 @@ function childStrings(): string[] {
   walk(PAIRING_NOTICE);
   walk(DISCLOSURE);
   walk(GALLERY_COPY);
+  walk(SHELL_COPY);
   for (const c of CAPABILITIES) out.push(c.title, c.childText);
 
   const kinds: SignalKind[] = ['sos', 'pickup', 'ok'];
@@ -262,7 +264,7 @@ describe('copy: screens the redesign will rebuild', () => {
   };
   const screens = [
     'apps/child/app/(tabs)/home.tsx',
-    'apps/child/app/(tabs)/location.tsx',
+    'apps/child/app/location.tsx',
     'apps/child/app/(tabs)/about.tsx',
     'apps/child/app/pair.tsx',
     'apps/parent/app/(tabs)/family.tsx',

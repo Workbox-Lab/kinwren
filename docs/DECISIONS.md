@@ -277,3 +277,17 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **Font scaling.** Only fixed-size chrome is capped (1.3). Body text is never capped.
 
 **Limits.** English only. Targets are asserted on style props, not measured. Nothing ran on a phone; TalkBack, font scale on a device, dark-mode flash and real insets are unproven. The gallery is a browser rendering, compared by eye. Details: `docs/DESIGN.md`.
+
+## 27. App shell: tabs, theme, dark mode (design PR 2)
+
+**Four tabs per app.** Child: Home, Check in, SOS, About. Parent: Map, Alerts, Places, Family. Location, Screen time and Chat (child) and Controls and Activity (parent) lose their tab and open from rows ("Coming later" on Family and About). Every URL is unchanged. Child location sharing is not dropped: About, then Location sharing opens the same screen, with the same notice and permission steps. Not chosen: hidden tabs, because Expo Router 58 redirects a focused hidden tab to the first tab. The five screens moved from `app/(tabs)/` to `app/`, so they open with a back arrow and no tab bar.
+
+**SOS is not touched.** No SOS screen, queue, copy or `armStep` change. The SOS tab is a raised round item that only navigates. There is no SOS shortcut on Home. `callNow` stays in the SOS screen as before (the `not_sent` fix from decision 26 applies to the component for later).
+
+**Alerts badge.** A dot while an SOS is open, from its own `watchOpenSos` query. No count: an unseen count needs a stored marker (per-device, not Firestore) and is a later decision.
+
+**Dark mode follows the phone.** `ThemeProvider` at both roots, `userInterfaceStyle: 'automatic'`, `expo-system-ui` for the window background, `StatusBar` auto. Because the screens not yet rebuilt cannot go dark (hard-coded colours read at load), they stay on a white scene until rebuilt, and only chrome and new screens are dark. This is a deliberate partial state, listed in `docs/DESIGN.md`. A `ui.tsx` shim was not added for the same reason.
+
+**No new permission.** `expo-system-ui` and `react-native-svg` are native modules and need a new dev-client build per app. `npm run prebuild:check` shows the same permission lists.
+
+**Not proven.** Nothing ran on a phone: tab bar, TalkBack, dark mode, window background flash, keyboard resize and the banner are all unverified (TEST-PLAN section J).

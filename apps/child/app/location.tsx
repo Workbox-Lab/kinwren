@@ -1,6 +1,6 @@
 import { DISCLOSURE, Screen, colors, type PermissionFlowStep } from '@kinwren/shared';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useLocationSharing } from '../../src/useLocationSharing';
+import { useLocationSharing } from '../src/useLocationSharing';
 
 const ACTION: Partial<Record<PermissionFlowStep, string>> = {
   notifications: 'Allow notifications',

@@ -76,3 +76,29 @@ Rules: no opacity to express state (a test rejects `opacity:` in the source); a 
 ## Tests
 
 `packages/ui` has its own vitest setup: `react-native` is aliased to `react-native-web`, the DOM is jsdom, and `@testing-library/react` renders. Two native libraries use their ESM build and two Flow-only internals are stubbed in `packages/ui/test` (test-only). The dev dependencies are in `packages/ui` only.
+
+## App shell (design PR 2)
+
+Both apps now sit inside `ThemeProvider` (parent and child personality) and follow the phone's light or dark setting. There is no switch in the app.
+
+- **Tabs:** four per app. Child: Home, Check in, SOS, About. Parent: Map, Alerts, Places, Family. The bar is `TabBar` (56 dp, 72 dp for the child, labels wrap and stop growing at 1.3, bar grows with the text). The child SOS tab is a raised round item. **Tapping a tab only opens the screen; it sends nothing.** There is no SOS shortcut anywhere else.
+- **Extra screens are stack routes, not hidden tabs.** Expo Router 58 sends a focused hidden tab back to the first tab, so a hidden Location tab could not be opened. Location, Screen time and Chat (child) and Controls and Activity (parent) are now files in `app/` next to `(tabs)`. Their URLs (`/location`, `/controls`, ...) are unchanged. They open from rows on About (child) and a "Coming later" block on Family (parent), with a back arrow in the header and no tab bar. Child location sharing is two taps from Home: About, then Location sharing. The Location screen itself is unchanged.
+- **Alerts dot:** the Alerts tab shows a dot only while at least one SOS is open (`alertsDot`), and TalkBack reads "Alerts. An SOS is open." It reads open SOS only (`watchOpenSos`), so it adds one small query. No unseen count: that needs a stored "seen" marker and is a later decision.
+- **Root states** (loading, removed, signed out, parent recovery failed) use the new components and are dark-capable. Their wording is unchanged (`SHELL_COPY.root`).
+- **Foreground banner:** safe-area top, 48 dp Dismiss button, themed colours. An SOS banner stays until acted on; others go after 10 seconds.
+- **Window background** follows the theme (`expo-system-ui`, new in both apps, no permission), and `userInterfaceStyle` is `automatic`. Needs a new dev-client build.
+- **Stale text:** Map and Places no longer say the sign-in screens are "not built yet".
+
+### Dark mode and screens not yet rebuilt (read this)
+
+Screens that still use `packages/shared/src/ui.tsx` and their own hard-coded colours (child Home, Check in, SOS, Location, Pair, Screen time, Chat; parent Map, Alerts, Places, Family, Controls, Activity, Sign in, Create family) draw dark text and expect a white page. So in dark mode **only the chrome and the new screens go dark**: the header, tab bar, About, the root states and the banner. Those screens sit on a white scene (`LEGACY_LIGHT_ROUTES`, `LEGACY_SCENE_BACKGROUND`) with a dark status bar where there is no header. The `ui.tsx` shim was not added: the old `colors` constant is read when a file loads, so no shim can make those screens dark. Each screen goes dark when it is rebuilt: remove its route from `LEGACY_LIGHT_ROUTES` then. The "Coming later" block on Family uses a light-theme island for the same reason.
+
+### Before PR 3 or later uses `Screen` (review S5)
+
+`Screen` sets no keyboard behaviour on Android. With edge-to-edge in SDK 58 the keyboard may cover a field unless `softwareKeyboardLayoutMode` is `resize`. **Check on a device** (TEST-PLAN J9) before a screen with a text field moves onto `Screen`. Not tested.
+
+### Deep links to the stack routes, and text boxes on legacy screens
+
+- A link straight to a stack route (`kinwren-child://location`, `/controls`) opens that screen with no tab behind it, so the header has no back arrow and the Android back button leaves the app. In-app opens from About and Family are fine, and no code opens such a link today (notification taps use `/(tabs)/alerts`, which still exists). If a link to one of these screens is ever needed, give it a parent route first.
+- A `TextInput` with no colour takes the Android theme's text colour, which is light in dark mode. Every `TextInput` on a legacy screen therefore sets `color` and `placeholderTextColor` (a test scans for it). Any new input on a legacy screen must do the same until that screen is rebuilt.
+- The Alerts dot has a white (`onSos`) ring, not a surface-coloured one. In dark mode the SOS red is only 2.4:1 against the active tab pill, and the ring separates the two.

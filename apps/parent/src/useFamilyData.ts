@@ -113,6 +113,24 @@ export function useAlerts(familyId: string | null) {
   return { alerts, openSos, error };
 }
 
+/** How many SOS alerts are open. Drives the dot on the Alerts tab. An error shows no dot. */
+export function useOpenSosCount(familyId: string | null) {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    if (!familyId) return;
+    const stop = watchOpenSos(
+      familyId,
+      (rows) => setCount(rows.length),
+      () => setCount(0),
+    );
+    return () => {
+      stop();
+      setCount(0);
+    };
+  }, [familyId]);
+  return count;
+}
+
 export function useMembers(familyId: string | null) {
   const [members, setMembers] = useState<MemberRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);

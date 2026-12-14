@@ -33,7 +33,7 @@ export default function PlacesScreen() {
           body={
             error
               ? 'Kinwren could not read the places. If you were removed from this family, you no longer have access.'
-              : 'Sign in and choose a family to set places. The sign-in and family screens are not built yet.'
+              : 'Sign in and choose a family to set places.'
           }
         />
       </Screen>
@@ -115,6 +115,7 @@ export default function PlacesScreen() {
           </View>
           <TextInput
             style={styles.input}
+            placeholderTextColor={colors.muted}
             placeholder={`Name (default: ${PLACE_KIND_LABELS[kind]})`}
             value={name}
             maxLength={PLACES.maxNameLength}
@@ -122,6 +123,7 @@ export default function PlacesScreen() {
           />
           <TextInput
             style={styles.input}
+            placeholderTextColor={colors.muted}
             placeholder="Latitude"
             keyboardType="numbers-and-punctuation"
             value={lat}
@@ -129,6 +131,7 @@ export default function PlacesScreen() {
           />
           <TextInput
             style={styles.input}
+            placeholderTextColor={colors.muted}
             placeholder="Longitude"
             keyboardType="numbers-and-punctuation"
             value={lng}
@@ -136,6 +139,7 @@ export default function PlacesScreen() {
           />
           <TextInput
             style={styles.input}
+            placeholderTextColor={colors.muted}
             placeholder="Radius in metres"
             keyboardType="number-pad"
             value={radius}
@@ -203,7 +207,15 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   chipText: { color: colors.ink },
   chipTextOn: { color: '#fff' },
-  input: { borderWidth: 1, borderColor: colors.line, borderRadius: 8, padding: 10, fontSize: 15 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 8,
+    padding: 10,
+    fontSize: 15,
+    // Set on purpose: without it Android uses the theme's text colour, which is light in dark mode.
+    color: colors.ink,
+  },
   link: { fontSize: 15, color: colors.accent },
   button: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center' },
   disabled: { opacity: 0.4 },
