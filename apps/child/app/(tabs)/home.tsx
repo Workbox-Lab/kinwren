@@ -46,7 +46,10 @@ export default function HomeScreen() {
         icon="map-pin"
         title={copy.sharingTitle(locationState)}
       >
-        <StatusChip tone="info" icon="eye" label={copy.parentsCanSee} />
+        {/* Only while sharing is on: with it off, "parents can see it" could read as "they see my location now". */}
+        {state.location === 'on' ? (
+          <StatusChip tone="info" icon="eye" label={copy.parentsCanSee} />
+        ) : null}
         {state.location === 'on' ? null : (
           <Button
             size="lg"

@@ -19,7 +19,9 @@ export default function LocationScreen() {
         <>
           {/* Three cards, no wording changed. The accept button is the last thing on the page, in
               the scrolling content (not pinned), so reaching it means scrolling past all of it. */}
-          <Card icon="eye" title={copy.seeHeading}>
+          {/* The notice keeps its own title: it names what the child is agreeing to. */}
+          <Card icon="eye" title={DISCLOSURE.title}>
+            <Text variant="bodyStrong">{copy.seeHeading}</Text>
             {groups.see.map((line) => (
               <Text key={line}>{line}</Text>
             ))}

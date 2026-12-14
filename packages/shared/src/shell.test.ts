@@ -12,6 +12,7 @@ import {
 } from '../../ui/src/shell';
 import { forbiddenIn } from './signalCopy';
 import { CHILD_COPY } from './childCopy';
+import { nextStep } from './locationSharing';
 import { SHELL_COPY } from './shellCopy';
 
 // Guards for the app shell (design PR 2). Read from the source because nothing here can run on a
@@ -379,5 +380,86 @@ describe('child Home, notices and text size', () => {
       [],
     );
     for (const f of childScreens) expect(strip(read(f)), f).not.toMatch(/\bSwitch\b/);
+  });
+});
+
+// Review of PR 13: guards for SOS accessibility, the notice title, the Home chip and two contents.
+describe('child SOS: accessibility and hold wiring', () => {
+  it('keeps the TalkBack arm action, wired to the same arm event', () => {
+    const src = sosSource();
+    expect(src).toContain(
+      "accessibilityActions={[{ name: 'arm', label: SIGNAL_COPY.armActionLabel }]}",
+    );
+    expect(src).toMatch(
+      /onAccessibilityAction=\{\(e\) => \{\s*if \(e\.nativeEvent\.actionName === 'arm'\) dispatch\(\{ t: 'arm'/,
+    );
+    expect(src).toContain('accessibilityLabel={SIGNAL_COPY.holdLabel}');
+    expect(src).toContain('accessibilityHint={SIGNAL_COPY.holdHint}');
+  });
+  it('keeps the polite live region that reads the armed sentence once', () => {
+    const src = sosSource();
+    expect(src).toMatch(/accessibilityLiveRegion="polite"[\s\S]{0,200}SIGNAL_COPY\.armedAnnounce/);
+  });
+  it('starts the hold on press in and ends it on press out', () => {
+    const src = sosSource();
+    expect(src).toContain("onPressIn={() => dispatch({ t: 'pressIn', now: Date.now() })}");
+    expect(src).toContain("onPressOut={() => dispatch({ t: 'pressOut', now: Date.now() })}");
+  });
+  it('hides the status card button while armed, so there is only one Cancel', () => {
+    expect(sosSource()).toContain("hideAction={arm.s === 'armed'}");
+  });
+});
+
+describe('child location notice keeps its title', () => {
+  it('DISCLOSURE.title heads the first card, then the paragraphs in order, the accept button last', () => {
+    const src = strip(read('apps/child/app/location.tsx'));
+    const title = src.indexOf('<Card icon="eye" title={DISCLOSURE.title}>');
+    expect(title).toBeGreaterThan(-1);
+    const order = ['groups.see', 'groups.stop', 'groups.not', 'DISCLOSURE.accept'].map((s) =>
+      src.indexOf(s),
+    );
+    expect(order.every((i) => i > title)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+});
+
+describe('child Home chip', () => {
+  it('"Parents can see it" shows only while location sharing is on', () => {
+    const src = strip(read('apps/child/app/(tabs)/home.tsx'));
+    expect(src).toMatch(/state\.location === 'on' \? \(\s*<StatusChip[^>]*copy\.parentsCanSee/);
+  });
+});
+
+describe('child About notice and the location action buttons', () => {
+  it('About repeats the whole pairing notice and its heading', () => {
+    const src = strip(read('apps/child/app/(tabs)/about.tsx'));
+    expect(src).toContain('PAIRING_NOTICE.lines.map');
+    expect(src).toContain('CHILD_COPY.about.noticeHeading');
+  });
+  it('every step that needs a button has one: no step in the flow is left without an action', () => {
+    const needs = new Set(['notifications', 'foreground', 'background', 'ready']);
+    const seen = new Set<string>();
+    for (let bits = 0; bits < 64; bits++) {
+      const step = nextStep({
+        paired: !!(bits & 1),
+        disclosureAccepted: !!(bits & 2),
+        notifications: !!(bits & 4),
+        foreground: !!(bits & 8),
+        background: !!(bits & 16),
+        serviceRunning: !!(bits & 32),
+      });
+      seen.add(step);
+      if (needs.has(step)) expect(CHILD_COPY.location.actions[step], step).toBeTruthy();
+    }
+    expect([...seen].sort()).toEqual([
+      'background',
+      'disclosure',
+      'foreground',
+      'not_paired',
+      'notifications',
+      'ready',
+      'sharing',
+    ]);
+    expect(CHILD_COPY.location.actions.ready).toBe('Start sharing');
   });
 });
