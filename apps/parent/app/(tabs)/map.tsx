@@ -24,7 +24,7 @@ export default function MapScreen() {
       <Screen>
         <EmptyState
           title="No family selected"
-          body="Sign in and choose a family to see where your children are. The sign-in and family screens are not built yet."
+          body="Sign in and choose a family to see where your children are."
         />
       </Screen>
     );

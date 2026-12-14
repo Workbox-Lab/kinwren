@@ -8,6 +8,8 @@ const config: ExpoConfig = {
   slug: 'kinwren-parent',
   version: '0.1.0',
   orientation: 'portrait',
+  // Follow the phone's light or dark setting. Needs expo-system-ui on Android.
+  userInterfaceStyle: 'automatic',
   scheme: 'kinwren-parent',
   platforms: ['android'],
   plugins: [

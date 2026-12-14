@@ -33,7 +33,7 @@ export default function PlacesScreen() {
           body={
             error
               ? 'Kinwren could not read the places. If you were removed from this family, you no longer have access.'
-              : 'Sign in and choose a family to set places. The sign-in and family screens are not built yet.'
+              : 'Sign in and choose a family to set places.'
           }
         />
       </Screen>

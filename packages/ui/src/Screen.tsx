@@ -16,6 +16,9 @@ export function Screen(props: {
   title?: string;
   subtitle?: string;
   scroll?: boolean;
+  /** Turn a safe-area edge off when a header or tab bar above or below already covers it. */
+  topInset?: boolean;
+  bottomInset?: boolean;
   children: ReactNode;
 }) {
   const theme = useTheme();
@@ -28,8 +31,8 @@ export function Screen(props: {
         maxWidth: MAX_CONTENT_WIDTH,
         alignSelf: 'center',
         gap: theme.spacing.lg,
-        paddingTop: insets.top + theme.spacing.lg,
-        paddingBottom: insets.bottom + theme.spacing.xl,
+        paddingTop: (props.topInset === false ? 0 : insets.top) + theme.spacing.lg,
+        paddingBottom: (props.bottomInset === false ? 0 : insets.bottom) + theme.spacing.xl,
         paddingStart: insets.left + pad,
         paddingEnd: insets.right + pad,
       }}

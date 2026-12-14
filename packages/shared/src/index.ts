@@ -25,3 +25,4 @@ export * from './signalQueue';
 export * from './signalSender';
 export * from './signalFlow';
 export * from './signalCopy';
+export * from './shellCopy';

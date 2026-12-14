@@ -1,5 +1,8 @@
-import { colors, type Banner } from '@kinwren/shared';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SHELL_COPY, type Banner } from '@kinwren/shared';
+import { Button, Text, Touchable, bannerAutoDismissMs, useTheme } from '@kinwren/ui';
+import { useEffect } from 'react';
+import { View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 /** Shown over the app when a push arrives while it is open. Tap to open the Alerts tab. */
 export function NotificationBanner(props: {
@@ -7,40 +10,60 @@ export function NotificationBanner(props: {
   onOpen: () => void;
   onDismiss: () => void;
 }) {
-  if (!props.banner) return null;
-  const { title, body, urgent } = props.banner;
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const { banner, onDismiss } = props;
+  useEffect(() => {
+    const after = banner ? bannerAutoDismissMs(banner.urgent) : null;
+    if (after === null) return;
+    const t = setTimeout(onDismiss, after);
+    return () => clearTimeout(t);
+  }, [banner, onDismiss]);
+  if (!banner) return null;
+  const { title, body, urgent } = banner;
+  const c = theme.colors;
+  const bg = urgent ? c.sos : c.surfaceRaised;
+  const fg = urgent ? c.onSos : c.ink;
   return (
-    <View style={styles.wrap} pointerEvents="box-none">
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${title}. ${body} Open alerts.`}
+    <View
+      pointerEvents="box-none"
+      style={{
+        position: 'absolute',
+        top: insets.top + theme.spacing.sm,
+        start: theme.spacing.md,
+        end: theme.spacing.md,
+        gap: theme.spacing.sm,
+      }}
+    >
+      <Touchable
+        label={`${title}. ${body} ${SHELL_COPY.banner.openSpoken}`}
         onPress={props.onOpen}
-        style={[styles.card, urgent && styles.urgent]}
+        style={{
+          backgroundColor: bg,
+          borderColor: urgent ? c.sos : c.border,
+          borderWidth: 1,
+          borderRadius: theme.radii.lg,
+          padding: theme.spacing.lg,
+          elevation: 6,
+        }}
       >
-        <Text style={styles.title}>{title}</Text>
-        {body ? <Text style={styles.body}>{body}</Text> : null}
-        <Text style={styles.hint}>Tap to open Alerts</Text>
-      </Pressable>
-      <Pressable accessibilityRole="button" onPress={props.onDismiss} style={styles.dismiss}>
-        <Text style={styles.dismissText}>Dismiss</Text>
-      </Pressable>
+        <View style={{ gap: theme.spacing.xs }}>
+          <Text variant="bodyStrong" style={{ color: fg }}>
+            {title}
+          </Text>
+          {body ? (
+            <Text variant="small" style={{ color: fg }}>
+              {body}
+            </Text>
+          ) : null}
+          <Text variant="caption" style={{ color: fg }}>
+            {SHELL_COPY.banner.openHint}
+          </Text>
+        </View>
+      </Touchable>
+      <View style={{ alignSelf: 'flex-end' }}>
+        <Button variant="secondary" label={SHELL_COPY.banner.dismiss} onPress={onDismiss} />
+      </View>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: { position: 'absolute', top: 40, left: 12, right: 12, gap: 6 },
-  card: {
-    backgroundColor: colors.ink,
-    borderRadius: 14,
-    padding: 14,
-    gap: 4,
-    elevation: 6,
-  },
-  urgent: { backgroundColor: '#8a1c1c' },
-  title: { color: '#fff', fontSize: 16, fontWeight: '700' },
-  body: { color: '#fff', fontSize: 14, lineHeight: 20 },
-  hint: { color: '#ffffffcc', fontSize: 12 },
-  dismiss: { alignSelf: 'flex-end', padding: 8 },
-  dismissText: { color: colors.ink, fontWeight: '600' },
-});
