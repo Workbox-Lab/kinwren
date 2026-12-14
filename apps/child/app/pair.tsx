@@ -3,6 +3,7 @@ import {
   EmptyState,
   ErrorText,
   PAIRING_NOTICE,
+  colors,
   Screen,
   TextField,
   cleanCodeInput,
@@ -48,7 +49,7 @@ export default function PairScreen() {
         <Screen>
           <EmptyState title={PAIRING_NOTICE.title} body={PAIRING_NOTICE.lines[0]}>
             {PAIRING_NOTICE.lines.slice(1).map((line) => (
-              <Text key={line} style={{ marginTop: 8 }}>
+              <Text key={line} style={{ marginTop: 8, color: colors.ink }}>
                 {line}
               </Text>
             ))}

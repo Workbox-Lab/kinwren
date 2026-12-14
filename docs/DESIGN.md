@@ -96,3 +96,9 @@ Screens that still use `packages/shared/src/ui.tsx` and their own hard-coded col
 ### Before PR 3 or later uses `Screen` (review S5)
 
 `Screen` sets no keyboard behaviour on Android. With edge-to-edge in SDK 58 the keyboard may cover a field unless `softwareKeyboardLayoutMode` is `resize`. **Check on a device** (TEST-PLAN J9) before a screen with a text field moves onto `Screen`. Not tested.
+
+### Deep links to the stack routes, and text boxes on legacy screens
+
+- A link straight to a stack route (`kinwren-child://location`, `/controls`) opens that screen with no tab behind it, so the header has no back arrow and the Android back button leaves the app. In-app opens from About and Family are fine, and no code opens such a link today (notification taps use `/(tabs)/alerts`, which still exists). If a link to one of these screens is ever needed, give it a parent route first.
+- A `TextInput` with no colour takes the Android theme's text colour, which is light in dark mode. Every `TextInput` on a legacy screen therefore sets `color` and `placeholderTextColor` (a test scans for it). Any new input on a legacy screen must do the same until that screen is rebuilt.
+- The Alerts dot has a white (`onSos`) ring, not a surface-coloured one. In dark mode the SOS red is only 2.4:1 against the active tab pill, and the ring separates the two.

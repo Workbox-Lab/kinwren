@@ -11,6 +11,7 @@ import {
   TabBar,
   ThemeProvider,
   alertsDot,
+  paletteFor,
   bannerAutoDismissMs,
   type TabBarItem,
 } from './index';
@@ -77,6 +78,25 @@ describe('Alerts dot (only while an SOS is open)', () => {
         d.style.getPropertyValue('height') === '12px',
     );
     expect(dots).toHaveLength(1);
+  });
+});
+
+describe('Alerts dot ring (dark mode contrast on the active pill)', () => {
+  it.each(['light', 'dark'] as const)('the dot ring is the SOS label colour in %s', (scheme) => {
+    cleanup();
+    const { container } = render(
+      <SafeAreaProvider initialMetrics={{ frame, insets }}>
+        <ThemeProvider personality="parent" scheme={scheme}>
+          <TabBar items={[item('a', { active: true, dot: true })]} />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+    const dot = [...container.querySelectorAll<HTMLElement>('div')].find(
+      (d) => d.style.getPropertyValue('width') === '12px',
+    )!;
+    const onSos = paletteFor(scheme, 'parent').onSos; // #FFFFFF in both
+    expect(onSos).toBe('#FFFFFF');
+    expect(dot.style.getPropertyValue('border-color')).toBe('rgb(255, 255, 255)');
   });
 });
 

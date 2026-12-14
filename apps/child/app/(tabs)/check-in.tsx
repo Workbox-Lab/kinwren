@@ -1,4 +1,4 @@
-import { Button, EmptyState, ErrorText, SIGNAL_COPY, Screen } from '@kinwren/shared';
+import { Button, EmptyState, ErrorText, SIGNAL_COPY, Screen, colors } from '@kinwren/shared';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SignalCard } from '../../src/SignalCard';
@@ -77,5 +77,5 @@ export default function CheckInScreen() {
 
 const styles = StyleSheet.create({
   box: { borderWidth: 1, borderColor: '#d9dee5', borderRadius: 12, padding: 12, gap: 8 },
-  text: { fontSize: 15, lineHeight: 21 },
+  text: { fontSize: 15, lineHeight: 21, color: colors.ink },
 });

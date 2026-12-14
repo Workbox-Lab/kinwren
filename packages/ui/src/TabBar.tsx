@@ -25,7 +25,8 @@ export interface TabBarItem {
  * child). Labels are fixed-size chrome so they stop growing at CHROME_FONT_CAP, the bar itself
  * grows with the text. Presentation only: the app maps its router state to `items`.
  * Colour is never the only signal: the active tab has a filled pill and a heavier label, a dot has
- * a spoken label through `accessibilityLabel`.
+ * a spoken label through `accessibilityLabel`. The dot's ring is `onSos`, so it stands out from the
+ * active pill as well as from the bar (the pill is too close to the SOS red in dark mode).
  */
 export function TabBar(props: { items: readonly TabBarItem[] }) {
   const theme = useTheme();
@@ -82,7 +83,7 @@ export function TabBar(props: { items: readonly TabBarItem[] }) {
                     borderRadius: 6,
                     backgroundColor: c.sos,
                     borderWidth: 2,
-                    borderColor: c.surface,
+                    borderColor: c.onSos,
                   }}
                 />
               ) : null}

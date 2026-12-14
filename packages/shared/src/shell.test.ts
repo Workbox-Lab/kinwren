@@ -1,5 +1,6 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import childConfig from '../../../apps/child/app.config';
 import parentConfig from '../../../apps/parent/app.config';
@@ -134,6 +135,10 @@ describe('dark mode wiring and permissions', () => {
       expect(root).toMatch(/StatusBar style=\{route === '(unpaired|app)' \? /);
     }
     expect(strip(read('apps/child/src/shell.tsx'))).toContain("['home', 'check-in', 'sos']");
+    // The parent list too: empty, it would put a dark scene behind dark text on four screens.
+    expect(strip(read('apps/parent/src/shell.tsx'))).toContain(
+      "['map', 'alerts', 'places', 'family']",
+    );
   });
 });
 
@@ -152,5 +157,81 @@ describe('SOS stays as it was', () => {
     walk(SHELL_COPY);
     expect(all.length).toBeGreaterThan(30);
     expect(all.flatMap((s) => forbiddenIn(s))).toEqual([]);
+  });
+});
+
+// A TextInput with no colour takes the Android theme's text colour, which is light in dark mode
+// (userInterfaceStyle is automatic), on a legacy page that stays white. So every TextInput in a
+// screen that is not on the design system needs an explicit text colour and a placeholder colour.
+function listFiles(dir: string): string[] {
+  return readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((d) =>
+    d.isDirectory()
+      ? listFiles(`${dir}/${d.name}`)
+      : d.name.endsWith('.tsx') && !d.name.includes('.test.')
+        ? [`${dir}/${d.name}`]
+        : [],
+  );
+}
+
+/** Problems with TextInput elements in one file's source: names the element and what is missing. */
+export function textInputProblems(file: string, source: string): string[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+  const colored = new Set<string>();
+  const out: string[] = [];
+  const inputs: ts.JsxOpeningLikeElement[] = [];
+  const walk = (n: ts.Node) => {
+    // StyleSheet.create({ name: { ..., color: ... } })
+    if (ts.isPropertyAssignment(n) && ts.isObjectLiteralExpression(n.initializer)) {
+      const hasColor = n.initializer.properties.some(
+        (p) => ts.isPropertyAssignment(p) && p.name.getText() === 'color',
+      );
+      if (hasColor) colored.add(n.name.getText());
+    }
+    if (
+      (ts.isJsxOpeningElement(n) || ts.isJsxSelfClosingElement(n)) &&
+      n.tagName.getText() === 'TextInput'
+    ) {
+      inputs.push(n);
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(sf);
+  for (const el of inputs) {
+    const attrs = el.attributes.properties.filter(ts.isJsxAttribute);
+    const style = attrs.find((a) => a.name.getText() === 'style')?.initializer?.getText() ?? '';
+    const styleOk =
+      /\bcolor\s*:/.test(style) ||
+      [...colored].some((name) => new RegExp(`styles\\.${name}\\b`).test(style));
+    const placeholder = attrs.some((a) => a.name.getText() === 'placeholderTextColor');
+    // A spread ({...input}) may carry them; the shared TextField sets both before the spread.
+    if (!styleOk) out.push(`${file}: TextInput without a text colour (${style || 'no style'})`);
+    if (!placeholder) out.push(`${file}: TextInput without placeholderTextColor`);
+  }
+  return out;
+}
+
+describe('legacy screens: every TextInput has a text colour (dark mode)', () => {
+  const files = [
+    ...['child', 'parent'].flatMap((a) => [
+      ...listFiles(`apps/${a}/app`),
+      ...listFiles(`apps/${a}/src`),
+    ]),
+    'packages/shared/src/ui.tsx',
+  ];
+  it('finds the Places form and the shared TextField', () => {
+    const withInputs = files.filter((f) => read(f).includes('<TextInput'));
+    expect(withInputs).toContain('apps/parent/app/(tabs)/places.tsx');
+    expect(withInputs).toContain('packages/shared/src/ui.tsx');
+  });
+  it.each(files.filter((f) => read(f).includes('<TextInput')))('%s', (f) => {
+    expect(textInputProblems(f, read(f))).toEqual([]);
+  });
+  it('the check catches a TextInput with no colour', () => {
+    const bad =
+      'const s = StyleSheet.create({ input: { padding: 1 } }); const a = <TextInput style={s.input} />;';
+    expect(textInputProblems('x.tsx', bad).length).toBe(2);
+    const good =
+      'const styles = StyleSheet.create({ input: { color: \'#000\' } }); const a = <TextInput style={styles.input} placeholderTextColor="#555" />;';
+    expect(textInputProblems('x.tsx', good)).toEqual([]);
   });
 });
