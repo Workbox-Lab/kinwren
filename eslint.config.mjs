@@ -2,7 +2,16 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/node_modules/**', '**/android/**', '**/.expo/**', '**/lib/**', 'site/**'] },
+  {
+    ignores: [
+      '**/node_modules/**',
+      '**/android/**',
+      '**/.expo/**',
+      '**/lib/**',
+      'site/**',
+      'packages/ui/preview/**',
+    ],
+  },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
