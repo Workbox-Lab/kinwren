@@ -20,6 +20,8 @@ const shots = [
   { name: 'sign-in', file: 'apps/parent/app/sign-in.tsx' },
   { name: 'reset-password', file: 'apps/parent/app/sign-in.tsx', click: 'Forgot password' },
   { name: 'create-family', file: 'apps/parent/app/create-family.tsx' },
+  { name: 'places', file: `apps/parent/app/${T}/places.tsx` },
+  { name: 'places-with-position', file: `apps/parent/app/${T}/places.tsx`, click: 'last known position' },
   { name: 'controls', file: 'apps/parent/app/controls.tsx' },
 ];
 const variants = [

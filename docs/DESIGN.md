@@ -1,11 +1,11 @@
 # Design system (`@kinwren/ui`)
 
-Status: foundation only. The package exists and is tested. **No screen uses it yet** and no screen file changed, so neither app looks different. Screens move over in later changes (see DECISIONS 26). Nothing here has run on a phone.
+Status: every screen in both apps is built on this package (design PRs 1 to 5, DECISIONS 26 to 30). **Nothing here has run on a phone**: TEST-PLAN section M lists every check still waiting for a device.
 
 ## Where it lives and what it may do
 
 - `packages/ui`, package `@kinwren/ui`. Pure presentation: React Native components, tokens and icons. No Firebase, no copy.
-- It sits **beside** `packages/shared/src/ui.tsx`, which is untouched. Nothing imports `@kinwren/ui` yet.
+- The old `packages/shared/src/ui.tsx` (white page, five hard-coded colours) was removed in PR 5, when the last screen moved off it.
 - Peer dependencies: `react`, `react-native`, `react-native-svg`, `react-native-safe-area-context`. The root `workspaces` glob already covers `packages/*`. Both apps list `react-native-svg` (installed with `npx expo install`, SDK version 15.16.0). It adds no permission, but a native module needs **one new dev-client build per app** before any screen can use it.
 - English only. Strings are not translated in this redesign. Every visible string is a prop, and the words live in scanned copy objects, so a later extraction is mechanical.
 - Icon and spacing props use `start` and `end`, never `left` and `right`, and no fixed `textAlign` left or right or `row-reverse` (tests fail on these), so right-to-left needs no rewrite.
@@ -89,18 +89,18 @@ Both apps now sit inside `ThemeProvider` (parent and child personality) and foll
 - **Window background** follows the theme (`expo-system-ui`, new in both apps, no permission), and `userInterfaceStyle` is `automatic`. Needs a new dev-client build.
 - **Stale text:** Map and Places no longer say the sign-in screens are "not built yet".
 
-### Dark mode and screens not yet rebuilt (read this)
+### Dark mode (history: screens that were not rebuilt yet)
 
-Screens that still use `packages/shared/src/ui.tsx` and their own hard-coded colours (child Home, Check in, SOS, Location, Pair, Screen time, Chat; parent Map, Alerts, Places, Family, Controls, Activity, Sign in, Create family) draw dark text and expect a white page. So in dark mode **only the chrome and the new screens go dark**: the header, tab bar, About, the root states and the banner. Those screens sit on a white scene (`LEGACY_LIGHT_ROUTES`, `LEGACY_SCENE_BACKGROUND`) with a dark status bar where there is no header. The `ui.tsx` shim was not added: the old `colors` constant is read when a file loads, so no shim can make those screens dark. Each screen goes dark when it is rebuilt: remove its route from `LEGACY_LIGHT_ROUTES` then. The "Coming later" block on Family uses a light-theme island for the same reason.
+Between PR 2 and PR 5 the screens that still used the old `ui.tsx` could not go dark (the old `colors` constant is read when a file loads), so they sat on a white scene with a dark status bar (`LEGACY_LIGHT_ROUTES`), and only the chrome and the new screens were dark. Each left the list when it was rebuilt; **PR 5 emptied it and deleted the list**. Every screen now follows the phone's setting, and a test fails if a legacy list or white scene comes back.
 
-### Before PR 3 or later uses `Screen` (review S5)
+### Keyboard on Android (review S5, still unchecked)
 
-`Screen` sets no keyboard behaviour on Android. With edge-to-edge in SDK 58 the keyboard may cover a field unless `softwareKeyboardLayoutMode` is `resize`. **Check on a device** (TEST-PLAN J9) before a screen with a text field moves onto `Screen`. Not tested.
+`Screen` sets no keyboard behaviour on Android. With edge-to-edge in SDK 58 the keyboard may cover a field unless `softwareKeyboardLayoutMode` is `resize`. **Check on a device** (TEST-PLAN M5). Every form (pairing, sign in, create family, Places) is on `Screen` now. Not tested.
 
 ### Deep links to the stack routes, and text boxes on legacy screens
 
 - A link straight to a stack route (`kinwren-child://location`, `/controls`) opens that screen with no tab behind it, so the header has no back arrow and the Android back button leaves the app. In-app opens from About and Family are fine, and no code opens such a link today (notification taps use `/(tabs)/alerts`, which still exists). If a link to one of these screens is ever needed, give it a parent route first.
-- A `TextInput` with no colour takes the Android theme's text colour, which is light in dark mode. Every `TextInput` on a legacy screen therefore sets `color` and `placeholderTextColor` (a test scans for it). Any new input on a legacy screen must do the same until that screen is rebuilt.
+- A `TextInput` with no colour takes the Android theme's text colour, which is light in dark mode. The only `TextInput` left is inside the themed `TextField`, which sets `color` and `placeholderTextColor`; a test scans for it and fails if any other `TextInput` appears.
 - The Alerts dot has a white (`onSos`) ring, not a surface-coloured one. In dark mode the SOS red is only 2.4:1 against the active tab pill, and the ring separates the two.
 
 ## Child screens (design PR 3)
@@ -132,3 +132,13 @@ Map, Alerts, Family, sign in, reset password, create family, Controls and Activi
 
 - `Banner` takes `announce`: a polite live region, so TalkBack reads it when it appears. Every banner that shows the result of what the user just did sets it: wrong password, failed code, failed removal, failed acknowledge, the reset confirmation, the notification-off warning on Alerts, and the child's save and pairing errors. A banner that is on screen from the start (the best-effort note, a position notice) does not. An urgent banner always announces. Tests fail if an error banner is left silent.
 - The Map chip is green only for a fresh position. No position yet is neutral, an old one is a warning. The plot places markers with `left`, not `start`: it is geography, so east stays east in any language.
+
+## Places and polish (design PR 5)
+
+The parent Places screen is on the design system and nothing in either app uses the old UI any more: `packages/shared/src/ui.tsx` is deleted and `LEGACY_LIGHT_ROUTES` is gone. No backend, rules or signal logic changed.
+
+- **Places.** The geofence limits stay on the screen as a banner: alerts need two position updates in a row so they can be a few minutes late, the smallest radius is 150 m, up to 10 places. The radius field repeats the limits next to the field. Places are rows with a kind icon, the name, "kind, radius N m" and a 48 dp trash button that **asks before deleting** (new: it used to delete on one tap). "Add a place" offers a child's last known position first, then the kind chips (48 dp), a named field, the coordinates behind "Enter coordinates yourself", and the radius. All four fields are the themed `TextField` with a visible label. Saving is disabled at the limit and a save error is announced.
+- **A place needs a position.** Saving with an empty latitude or longitude used to save 0, 0 (a valid point off West Africa). The screen now says "Choose a position first", opens the coordinate fields and does not call `savePlace` (`hasPosition`, tested). The limits banner has a short title ("Place alerts are not instant") and the full text as its body.
+- **Map card.** The child name row opens the accuracy line only when there is one.
+- **Contrast pair labels** in `contrast.ts` describe what is drawn.
+- **Left for later (needs the owner or a device):** a logo and app icon, day grouping and an unseen count on Alerts, step-by-step permission help on the child Location screen, a map picker for Places, and everything in TEST-PLAN section M.
