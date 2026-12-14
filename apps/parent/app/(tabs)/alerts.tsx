@@ -1,17 +1,15 @@
 import {
-  Button,
-  EmptyState,
-  Screen,
+  PARENT_COPY,
   ackSignal,
   buildAlertFeed,
-  colors,
   describeAlert,
   permissionView,
+  relativeTime,
   useFamilySession,
   type AlertView,
 } from '@kinwren/shared';
+import { AlertCard, Banner, Button, EmptyState, Screen, StateView, Card, Text } from '@kinwren/ui';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAlerts, useNow } from '../../src/useFamilyData';
 import { useNotificationPermission } from '../../src/useNotifications';
 
@@ -25,6 +23,7 @@ export default function AlertsScreen() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ackError, setAckError] = useState<string | null>(null);
   const view = permissionView(permission.state);
+  const copy = PARENT_COPY.alerts;
 
   const acknowledge = async (v: AlertView) => {
     if (!familyId || !v.ackTarget) return;
@@ -33,7 +32,7 @@ export default function AlertsScreen() {
     try {
       await ackSignal({ familyId, ...v.ackTarget });
     } catch {
-      setAckError('Could not mark this as seen. Check your connection and try again.');
+      setAckError(copy.ackError);
     } finally {
       setBusyId(null);
     }
@@ -41,15 +40,14 @@ export default function AlertsScreen() {
 
   if (!familyId || error || !alerts) {
     return (
-      <Screen>
-        <EmptyState
-          title={error ? 'Cannot show alerts' : 'Loading alerts'}
-          body={
-            error
-              ? 'Kinwren could not read the alerts. If you were removed from this family, you no longer have access.'
-              : 'Checking for alerts.'
-          }
-        />
+      <Screen topInset={false} bottomInset={false}>
+        {error ? (
+          <Card tone="warn" icon="alert-triangle" title={copy.errorTitle}>
+            <Text>{copy.errorBody}</Text>
+          </Card>
+        ) : (
+          <StateView kind="loading" message={`${copy.loadingTitle}. ${copy.loadingBody}`} />
+        )}
       </Screen>
     );
   }
@@ -57,75 +55,60 @@ export default function AlertsScreen() {
   const empty = feed.pinned.length === 0 && feed.rest.length === 0;
 
   return (
-    <ScrollView>
-      <Screen>
-        {!view.on && (
-          <View style={styles.permission} accessibilityRole="alert">
-            <Text style={styles.permissionTitle}>{view.title}</Text>
-            <Text style={styles.body}>{view.body}</Text>
-            {view.action && view.actionLabel ? (
-              <Button
-                label={view.actionLabel}
-                onPress={view.action === 'request' ? permission.request : permission.openSettings}
-              />
-            ) : null}
-          </View>
-        )}
-        {ackError ? <Text style={styles.error}>{ackError}</Text> : null}
-        {empty ? (
-          <EmptyState
-            title="No alerts yet"
-            body="SOS, pick-up requests, I'm OK check-ins and arrive and leave alerts for your places appear here. They are best effort and can be late or missed, so check the map as well. Kinwren is not an emergency service: in an emergency, call your local emergency number."
-          />
-        ) : (
-          <Text style={styles.note}>
-            Best effort: alerts can be late, repeated or missed. Kinwren is not an emergency
-            service.
-          </Text>
-        )}
-        {[...feed.pinned, ...feed.rest].map((a) => {
-          const v = describeAlert(a, now);
-          return (
-            <View key={a.id} style={[styles.row, v.tone === 'urgent' && styles.urgent]}>
-              <Text style={[styles.title, v.tone === 'urgent' && styles.urgentTitle]}>
-                {v.title}
-              </Text>
-              <Text style={styles.when}>{when(v.at)}</Text>
-              {v.lines.map((line) => (
-                <Text key={line} style={styles.body}>
-                  {line}
-                </Text>
-              ))}
-              {v.ackable ? (
+    <Screen topInset={false} bottomInset={false}>
+      {/* A warning, not an alarm: it must never look like an SOS. */}
+      {!view.on && (
+        <Banner
+          tone="warn"
+          announce
+          title={view.title}
+          detail={view.body}
+          action={
+            view.action && view.actionLabel
+              ? {
+                  label: view.actionLabel,
+                  onPress: view.action === 'request' ? permission.request : permission.openSettings,
+                }
+              : undefined
+          }
+        />
+      )}
+      {ackError ? <Banner tone="warn" title={ackError} announce /> : null}
+      {empty ? (
+        <EmptyState icon="bell" title={copy.emptyTitle} body={copy.emptyBody} />
+      ) : (
+        <Banner tone="info" title={copy.bestEffort} />
+      )}
+      {[...feed.pinned, ...feed.rest].map((a) => {
+        const v = describeAlert(a, now);
+        const urgentKind = v.type === 'sos' || v.type === 'pickup';
+        return (
+          <AlertCard
+            key={a.id}
+            kind={v.type}
+            state={v.ackable ? 'open' : 'seen'}
+            title={v.title}
+            lines={v.lines}
+            // An SOS or pick-up keeps every line after it was seen: the position and the call line.
+            keepLines={urgentKind ? v.lines.length : undefined}
+            absoluteTime={when(v.at)}
+            relativeTime={copy.timeAgo(relativeTime(now - v.at))}
+            showDetailsLabel={copy.detailsShow}
+            hideDetailsLabel={copy.detailsHide}
+            action={
+              v.ackable ? (
                 <Button
-                  label="A parent has seen this"
+                  size="lg"
+                  fullWidth
+                  label={copy.acknowledge}
                   busy={busyId === v.id}
                   onPress={() => void acknowledge(v)}
                 />
-              ) : null}
-            </View>
-          );
-        })}
-      </Screen>
-    </ScrollView>
+              ) : undefined
+            }
+          />
+        );
+      })}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  note: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-  body: { fontSize: 14, color: colors.ink, lineHeight: 20 },
-  error: { fontSize: 14, color: '#8a1c1c' },
-  permission: {
-    borderWidth: 1,
-    borderColor: '#8a1c1c',
-    borderRadius: 12,
-    padding: 14,
-    gap: 8,
-  },
-  permissionTitle: { fontSize: 16, fontWeight: '700', color: '#8a1c1c' },
-  row: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 14, gap: 4 },
-  urgent: { borderColor: '#8a1c1c', borderWidth: 2 },
-  title: { fontSize: 16, fontWeight: '600', color: colors.ink },
-  urgentTitle: { color: '#8a1c1c' },
-  when: { fontSize: 14, color: colors.muted },
-});

@@ -25,12 +25,19 @@ export function Banner(props: {
   onClose?: () => void;
   /** Screen-reader name of the close control. Required with `onClose`. */
   closeLabel?: string;
+  /**
+   * Read it out when it appears (a polite live region). For errors and other results of what the
+   * user just did, so a screen-reader user is told. Not for a notice that is on screen from the
+   * start. An urgent banner always announces.
+   */
+  announce?: boolean;
 }) {
   const theme = useTheme();
   const look = toneLook(theme.colors, props.tone);
   return (
     <View
       accessibilityRole={props.tone === 'urgent' ? 'alert' : 'summary'}
+      accessibilityLiveRegion={props.announce ? 'polite' : undefined}
       style={{
         backgroundColor: look.bg,
         borderColor: look.border,

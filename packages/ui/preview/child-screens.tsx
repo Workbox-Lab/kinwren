@@ -11,6 +11,7 @@ const q = new URLSearchParams(location.search);
 const scheme: Scheme = q.get('scheme') === 'dark' ? 'dark' : 'light';
 const width = Number(q.get('width')) || 360;
 const legacy = q.get('legacy') === '1';
+const personality = q.get('personality') === 'parent' ? 'parent' : 'child';
 
 createRoot(document.getElementById('root')!).render(
   <SafeAreaProvider
@@ -19,13 +20,13 @@ createRoot(document.getElementById('root')!).render(
       insets: { top: 0, left: 0, right: 0, bottom: 0 },
     }}
   >
-    <ThemeProvider personality="child" scheme={scheme}>
+    <ThemeProvider personality={personality} scheme={scheme}>
       <View
         style={{
           width,
           minHeight: 600,
           // The old screens drew on a white page; the new ones sit on the theme background.
-          backgroundColor: legacy ? '#ffffff' : paletteFor(scheme, 'child').bg,
+          backgroundColor: legacy ? '#ffffff' : paletteFor(scheme, personality).bg,
         }}
       >
         <Screen />

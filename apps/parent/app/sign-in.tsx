@@ -1,9 +1,5 @@
 import {
-  Button,
-  ErrorText,
-  Screen,
-  TextField,
-  colors,
+  PARENT_COPY,
   friendlyError,
   sendResetEmail,
   signInWithEmail,
@@ -11,14 +7,8 @@ import {
   validateAuthForm,
   type AuthMode,
 } from '@kinwren/shared';
+import { Banner, Button, Screen, Text, TextField } from '@kinwren/ui';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
-
-const TITLES: Record<AuthMode, string> = {
-  'sign-in': 'Sign in',
-  'sign-up': 'Create a parent account',
-  reset: 'Reset your password',
-};
 
 export default function SignInScreen() {
   const [mode, setMode] = useState<AuthMode>('sign-in');
@@ -27,6 +17,7 @@ export default function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const copy = PARENT_COPY.auth;
 
   const switchTo = (next: AuthMode) => {
     setMode(next);
@@ -51,9 +42,7 @@ export default function SignInScreen() {
           // An unknown address must look the same as a known one.
           if (!(e as { code?: string }).code?.endsWith('user-not-found')) throw e;
         }
-        setNotice(
-          'If an account exists for this email, a reset link is on its way. Check your spam folder too.',
-        );
+        setNotice(copy.resetNotice);
       }
       // Signing in or up changes the Auth state; the root layout then shows the next screen.
     } catch (e) {
@@ -64,65 +53,60 @@ export default function SignInScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Screen>
-          <Text style={styles.title} accessibilityRole="header">
-            {TITLES[mode]}
-          </Text>
-          <Text style={styles.note}>
-            Kinwren parent accounts use an email address and a password. The email stays with the
-            sign-in service. It is not saved in your family data.
-          </Text>
-          <TextField
-            label="Email"
-            value={email}
-            onChangeText={setEmail}
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-            textContentType="emailAddress"
-          />
-          {mode !== 'reset' && (
-            <TextField
-              label={mode === 'sign-up' ? 'Password (at least 8 characters)' : 'Password'}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
-              textContentType={mode === 'sign-up' ? 'newPassword' : 'password'}
-            />
-          )}
-          <ErrorText>{error}</ErrorText>
-          {notice && <Text style={styles.note}>{notice}</Text>}
+    <Screen title={copy.titles[mode]}>
+      <Text tone="muted">{copy.privacy}</Text>
+      <TextField
+        label={copy.email}
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="email"
+        textContentType="emailAddress"
+      />
+      {mode !== 'reset' && (
+        <TextField
+          label={mode === 'sign-up' ? copy.newPassword : copy.password}
+          value={password}
+          onChangeText={setPassword}
+          secure
+          showLabel={copy.showPassword}
+          hideLabel={copy.hidePassword}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete={mode === 'sign-up' ? 'new-password' : 'current-password'}
+          textContentType={mode === 'sign-up' ? 'newPassword' : 'password'}
+        />
+      )}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
+      {notice ? <Banner tone="info" title={notice} announce /> : null}
+      <Button
+        size="lg"
+        fullWidth
+        label={mode === 'reset' ? copy.sendReset : copy.titles[mode]!}
+        onPress={submit}
+        busy={busy}
+      />
+      {mode !== 'sign-in' && (
+        <Button
+          variant="quiet"
+          fullWidth
+          label={copy.backToSignIn}
+          onPress={() => switchTo('sign-in')}
+        />
+      )}
+      {mode === 'sign-in' && (
+        <>
           <Button
-            label={mode === 'reset' ? 'Send reset link' : TITLES[mode]}
-            onPress={submit}
-            busy={busy}
+            variant="secondary"
+            fullWidth
+            label={copy.createAccount}
+            onPress={() => switchTo('sign-up')}
           />
-          {mode !== 'sign-in' && (
-            <Button label="Back to sign in" kind="secondary" onPress={() => switchTo('sign-in')} />
-          )}
-          {mode === 'sign-in' && (
-            <>
-              <Button
-                label="Create a parent account"
-                kind="secondary"
-                onPress={() => switchTo('sign-up')}
-              />
-              <Button label="Forgot password" kind="secondary" onPress={() => switchTo('reset')} />
-            </>
-          )}
-        </Screen>
-      </ScrollView>
-    </KeyboardAvoidingView>
+          <Button variant="quiet" fullWidth label={copy.forgot} onPress={() => switchTo('reset')} />
+        </>
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '700', color: colors.ink, marginTop: 24 },
-  note: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-});

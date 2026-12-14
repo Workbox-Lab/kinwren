@@ -12,6 +12,7 @@ import {
 } from '../../ui/src/shell';
 import { forbiddenIn } from './signalCopy';
 import { CHILD_COPY } from './childCopy';
+import { PARENT_COPY } from './parentCopy';
 import { nextStep } from './locationSharing';
 import { SHELL_COPY } from './shellCopy';
 
@@ -130,14 +131,15 @@ describe('dark mode wiring and permissions', () => {
       'android.permission.POST_NOTIFICATIONS',
     ]);
   });
-  it('parent pages not yet rebuilt keep a white scene and a dark status bar so their dark text stays readable', () => {
+  it('only Places is still a legacy white page in the parent app', () => {
+    // Places is rebuilt in a later change. Until then it keeps a white scene so its dark text
+    // stays readable; every other parent screen is on the design system.
+    const shell = strip(read('apps/parent/src/shell.tsx'));
+    expect(shell).toContain("LEGACY_LIGHT_ROUTES: readonly string[] = ['places']");
     const root = strip(read('apps/parent/app/_layout.tsx'));
-    expect(root).toContain('contentStyle: { backgroundColor: LEGACY_SCENE_BACKGROUND }');
-    expect(root).toMatch(/StatusBar style=\{route === 'app' \? /);
-    // Empty, it would put a dark scene behind dark text on four screens.
-    expect(strip(read('apps/parent/src/shell.tsx'))).toContain(
-      "['map', 'alerts', 'places', 'family']",
-    );
+    expect(root).not.toMatch(/LEGACY/);
+    expect(root).toContain('contentStyle: { backgroundColor: theme.colors.bg }');
+    expect(root).toContain('<StatusBar style="auto" />');
   });
   it('the child app has no legacy white scene left: every screen is on the design system', () => {
     const root = strip(read('apps/child/app/_layout.tsx'));
@@ -461,5 +463,238 @@ describe('child About notice and the location action buttons', () => {
       'sharing',
     ]);
     expect(CHILD_COPY.location.actions.ready).toBe('Start sharing');
+  });
+});
+
+// Guards for the parent screens (design PR 4). Read from the source: nothing here runs on a phone.
+const parentScreens = [
+  'apps/parent/app/(tabs)/map.tsx',
+  'apps/parent/app/(tabs)/alerts.tsx',
+  'apps/parent/app/(tabs)/family.tsx',
+  'apps/parent/app/sign-in.tsx',
+  'apps/parent/app/create-family.tsx',
+  'apps/parent/app/controls.tsx',
+  'apps/parent/app/activity.tsx',
+  'apps/parent/src/ComingLater.tsx',
+];
+const alertsSource = () => strip(read('apps/parent/app/(tabs)/alerts.tsx'));
+const familySource = () => strip(read('apps/parent/app/(tabs)/family.tsx'));
+
+describe('parent screens are on the design system', () => {
+  it.each(parentScreens)('%s uses no old shared UI (white page, own colours)', (f) => {
+    const src = strip(read(f));
+    const oldNames = ['Screen', 'EmptyState', 'Button', 'TextField', 'ErrorText', 'colors'];
+    const fromShared = [...src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'@kinwren\/shared'/g)]
+      .flatMap((m) => m[1]!.split(','))
+      .map((n) => n.trim());
+    expect(fromShared.filter((n) => oldNames.includes(n))).toEqual([]);
+    expect(src).not.toMatch(/StyleSheet\.create|#[0-9a-fA-F]{6}\b/);
+  });
+  it('text scales fully: nothing turns off or caps font scaling', () => {
+    for (const f of [...parentScreens, 'apps/parent/src/NotificationBanner.tsx']) {
+      expect(strip(read(f)), f).not.toMatch(/allowFontScaling|maxFontSizeMultiplier/);
+    }
+  });
+  it('the only TextInput left in the parent app is on Places (legacy, with its own colours)', () => {
+    const withInput = listFiles('apps/parent/app')
+      .concat(listFiles('apps/parent/src'))
+      .filter((f) => read(f).includes('<TextInput'));
+    expect(withInput).toEqual(['apps/parent/app/(tabs)/places.tsx']);
+  });
+  it('the only tab left on a white page is Places', () => {
+    expect(PARENT_TABS.map((t) => t.route)).toContain('places');
+  });
+});
+
+describe('parent Alerts', () => {
+  it('acknowledging is unchanged: same call, only for an open alert, label says "a parent"', () => {
+    const src = alertsSource();
+    expect(src).toContain('await ackSignal({ familyId, ...v.ackTarget })');
+    expect(src).toContain('if (!familyId || !v.ackTarget) return;');
+    expect(src).toContain("state={v.ackable ? 'open' : 'seen'}");
+    expect(src).toMatch(/v\.ackable \? \(\s*<Button[\s\S]*?label=\{copy\.acknowledge\}/);
+    expect(PARENT_COPY.alerts.acknowledge).toBe('A parent has seen this');
+    expect(src).toContain('busy={busyId === v.id}');
+  });
+  it('an SOS or pick-up keeps every line after it was seen (position and "call")', () => {
+    const src = alertsSource();
+    expect(src).toContain("v.type === 'sos' || v.type === 'pickup'");
+    expect(src).toContain('keepLines={urgentKind ? v.lines.length : undefined}');
+  });
+  it('the notification warning is a warning banner (not urgent) with the permission actions', () => {
+    const src = alertsSource();
+    expect(src).toMatch(/<Banner\s+tone="warn"\s+announce\s+title=\{view\.title\}/);
+    expect(src).toContain(
+      "view.action === 'request' ? permission.request : permission.openSettings",
+    );
+  });
+  it('the best-effort note stays on the screen, and the empty state keeps the emergency-number text', () => {
+    const src = alertsSource();
+    expect(src).toContain('copy.bestEffort');
+    expect(src).toContain('copy.emptyBody');
+    expect(PARENT_COPY.alerts.emptyBody).toContain('call your local emergency number');
+    expect(PARENT_COPY.alerts.emptyBody).toContain('not an emergency service');
+  });
+  it('no parent string claims that help was sent or is coming', () => {
+    const all: string[] = [];
+    const walk = (v: unknown) => {
+      if (typeof v === 'string') all.push(v);
+      else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(PARENT_COPY);
+    expect(all.length).toBeGreaterThan(40);
+    expect(
+      all.filter((x) =>
+        /\b(dispatch(ed)?|help is (on its way|coming)|(someone|a parent|parents) (is|are) (coming|on the way)|rescue)\b/i.test(
+          x,
+        ),
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe('parent Family', () => {
+  it('removal still asks first and calls the same removal', () => {
+    const src = familySource();
+    expect(src).toContain('Alert.alert(text.title, text.body, [');
+    expect(src).toContain('removeMember({ familyId, memberUid: item.uid })');
+    expect(src).toContain("style: 'destructive'");
+    expect(src).toContain('copy.remove(m.name)');
+  });
+  it('the pairing code is not selectable, is read out digit by digit, and is dropped on leaving', () => {
+    const src = familySource();
+    expect(src).toContain('selectable={false}');
+    expect(src).toContain("copy.codeSpoken(visible.code.split('').join(' '))");
+    expect(src).toContain('useFocusEffect(useCallback(() => () => setShown(null), []))');
+    expect(src).not.toMatch(/console\.|AsyncStorage|SecureStore|setItem/);
+  });
+  it('sign out still asks first', () => {
+    expect(familySource()).toContain('Alert.alert(PARENT_COPY.family.signOutTitle');
+  });
+});
+
+describe('parent Map', () => {
+  const src = () => strip(read('apps/parent/app/(tabs)/map.tsx'));
+  it('is responsive, never draws old positions with opacity, and has no tiny text', () => {
+    expect(src()).toContain('useWindowDimensions');
+    expect(src()).not.toMatch(/\bSIZE\b|opacity|fontSize/);
+    expect(src()).toContain('variant="caption"');
+  });
+  it('the card says a position is old with a chip and a word, and opens the map app from a button', () => {
+    expect(src()).toContain('label={card.headline}');
+    expect(src()).not.toContain('card.dim');
+    expect(src()).toContain('label={PARENT_COPY.map.openInMaps}');
+    expect(src()).toContain('accessibilityState={{ expanded: props.expanded }}');
+  });
+  it('keeps the "never live" note and has no stale "not built yet" sentence', () => {
+    expect(src()).toContain('copy.note');
+    expect(PARENT_COPY.map.note).toContain('never live');
+    expect(JSON.stringify(PARENT_COPY.map)).not.toMatch(/not built yet/i);
+  });
+});
+
+describe('parent sign-in, reset and create family', () => {
+  const signIn = () => strip(read('apps/parent/app/sign-in.tsx'));
+  it('the password field uses the show/hide control, not a bare secure input', () => {
+    expect(signIn()).toContain('secure');
+    expect(signIn()).not.toContain('secureTextEntry');
+    expect(signIn()).toContain('showLabel={copy.showPassword}');
+  });
+  it('reset says the same thing whether or not the address has an account', () => {
+    expect(signIn()).toContain("endsWith('user-not-found')");
+    expect(signIn()).toContain('setNotice(copy.resetNotice)');
+    expect(PARENT_COPY.auth.resetNotice).toBe(
+      'If an account exists for this email, a reset link is on its way. Check your spam folder too.',
+    );
+  });
+  it('sign-in keeps the same validation and calls', () => {
+    const src = signIn();
+    for (const call of [
+      'validateAuthForm({ mode, email, password })',
+      'signInWithEmail(email, password)',
+      'signUpWithEmail(email, password)',
+      'sendResetEmail(email)',
+    ]) {
+      expect(src).toContain(call);
+    }
+    expect(strip(read('apps/parent/app/create-family.tsx'))).toContain(
+      'await setFamilySession(familyId)',
+    );
+  });
+});
+
+// Review of PR 14: errors are announced, and the guarded behaviours cannot be removed silently.
+describe('errors and results are announced to screen readers', () => {
+  const cases: [string, string[]][] = [
+    [
+      'apps/parent/app/sign-in.tsx',
+      [
+        '<Banner tone="warn" title={error} announce />',
+        '<Banner tone="info" title={notice} announce />',
+      ],
+    ],
+    ['apps/parent/app/create-family.tsx', ['<Banner tone="warn" title={error} announce />']],
+    [
+      'apps/parent/app/(tabs)/family.tsx',
+      [
+        'title={codeError} announce',
+        'title={copy.membersError} announce',
+        'title={memberError} announce',
+      ],
+    ],
+    [
+      'apps/parent/app/(tabs)/alerts.tsx',
+      ['title={ackError} announce', 'announce\n          title={view.title}'],
+    ],
+    ['apps/child/app/pair.tsx', ['<Banner tone="warn" title={error} announce />']],
+    ['apps/child/app/(tabs)/sos.tsx', ['<Banner tone="warn" title={error} announce />']],
+    ['apps/child/app/(tabs)/check-in.tsx', ['<Banner tone="warn" title={error} announce />']],
+  ];
+  it.each(cases)('%s announces its error banners', (file, needles) => {
+    const src = strip(read(file));
+    for (const n of needles) expect(src, n).toContain(n);
+  });
+  it('no error banner is left silent: every warn Banner that shows an error variable announces', () => {
+    for (const [file] of cases) {
+      const src = strip(read(file));
+      const silent = [...src.matchAll(/<Banner tone="warn" title=\{(\w+)\} \/>/g)].map((m) => m[1]);
+      expect(silent, file).toEqual([]);
+    }
+  });
+});
+
+describe('parent guarded behaviours stay wired', () => {
+  it('Alerts shows the notification-permission banner whenever notifications are off', () => {
+    expect(alertsSource()).toContain('{!view.on && (');
+  });
+  it('the Remove button asks first, and sign out asks first', () => {
+    const src = familySource();
+    expect(src).toContain('onPress={() => confirmRemove(m)}');
+    expect(src).toContain('onPress={confirmSignOut}');
+    expect(src).not.toMatch(/onPress=\{\(\) => removeMember/);
+  });
+  it('sign-in and create-family show the friendly error, not a fixed message', () => {
+    expect(strip(read('apps/parent/app/sign-in.tsx'))).toContain('setError(friendlyError(e))');
+    expect(strip(read('apps/parent/app/create-family.tsx'))).toContain(
+      'setError(friendlyError(e))',
+    );
+  });
+  it('a failed acknowledge is shown to the parent', () => {
+    const src = alertsSource();
+    expect(src).toContain('setAckError(copy.ackError)');
+    expect(src).toContain('{ackError ? <Banner tone="warn" title={ackError} announce /> : null}');
+  });
+});
+
+describe('parent Map chip and plot', () => {
+  const src = () => strip(read('apps/parent/app/(tabs)/map.tsx'));
+  it('is green only for a fresh position; "No location yet" is neutral, an old one is a warning', () => {
+    expect(src()).toContain(
+      "card.freshness === 'fresh' ? 'ok' : card.freshness === 'none' ? 'default' : 'warn'",
+    );
+  });
+  it('places markers with left, not start: the plot is geography, east stays east in any language', () => {
+    expect(src()).toContain('left: p.x * size');
+    expect(src()).not.toMatch(/\bstart:/);
   });
 });

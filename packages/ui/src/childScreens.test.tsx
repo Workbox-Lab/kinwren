@@ -2,7 +2,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ProgressBar, SosCircle, Text, ThemeProvider, Tile, shareLeft } from './index';
+import { ProgressBar, SosCircle, StatusChip, Text, ThemeProvider, Tile, shareLeft } from './index';
 
 afterEach(cleanup);
 
@@ -106,5 +106,23 @@ describe('child body text', () => {
   it('Text with no chrome flag has no cap, so it grows with the phone setting', () => {
     ui(<Text>plain</Text>);
     expect(screen.getByText('plain')).toBeTruthy();
+  });
+});
+
+describe('StatusChip with a long label', () => {
+  it('wraps inside the screen instead of running off it', () => {
+    const { container } = ui(
+      <StatusChip
+        tone="warn"
+        icon="clock"
+        label="A very long status that has to wrap on a narrow phone"
+      />,
+    );
+    const chip = [...container.querySelectorAll<HTMLElement>('div')].find(
+      (d) => d.style.getPropertyValue('max-width') === '100%',
+    );
+    expect(chip).toBeTruthy();
+    const label = screen.getByText(/A very long status/);
+    expect(label.style.getPropertyValue('flex-shrink')).toBe('1');
   });
 });

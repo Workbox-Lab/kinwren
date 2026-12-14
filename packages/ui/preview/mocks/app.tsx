@@ -67,3 +67,4 @@ export function useMonitoringState(): Record<CapabilityId, CapabilityState> {
 }
 
 export const useRouter = () => ({ navigate: () => {}, push: () => {} });
+export const useFocusEffect = () => {};

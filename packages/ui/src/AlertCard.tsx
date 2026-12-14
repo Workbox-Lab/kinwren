@@ -36,6 +36,12 @@ export function AlertCard(props: {
   stateLabel?: string;
   showDetailsLabel: string;
   hideDetailsLabel: string;
+  /**
+   * How many lines stay visible when the alert is not open (default 1). An SOS or pick-up passes
+   * its whole list: the position and the "call" line are what a parent still needs after it
+   * was seen.
+   */
+  keepLines?: number;
   /** The one action (for example the acknowledge button), already built by the screen. */
   action?: ReactNode;
 }) {
@@ -95,6 +101,7 @@ export function AlertCard(props: {
       <Lines
         lines={props.lines}
         collapsible={props.state !== 'open'}
+        keep={props.keepLines}
         showLabel={props.showDetailsLabel}
         hideLabel={props.hideDetailsLabel}
       />

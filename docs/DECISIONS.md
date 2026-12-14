@@ -305,3 +305,15 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **Still to decide.** Wording for step-by-step permission help ("Step 2 of 4" and one sentence of why), and whether Android needs `softwareKeyboardLayoutMode` set to `resize` for the pairing fields. Neither was guessed.
 
 **Not proven.** Nothing ran on a phone: hold and cancel feel, vibration, TalkBack on the hold and the arm action, font scale, dark mode, the keyboard, and the layout at 320 dp. See TEST-PLAN section K.
+
+## 29. Parent screens on the design system (design PR 4)
+
+**What changed.** Map, Alerts, Family, sign in, reset, create family, Controls and Activity are built on `@kinwren/ui`. Places stays legacy until its own change. No backend, rules, signal logic, acknowledge behaviour or permission changed.
+
+**Alerts keep every qualifier.** An open alert shows every line without a tap. A seen SOS or pick-up also keeps every line (a parent still needs the position and the call line). The acknowledge button still says "A parent has seen this": it is a parent in the family, and the screen never claims help is coming. The Alerts dot is only for an open SOS (decision 27). The notification-permission state is an amber warning banner, so it cannot be mistaken for an SOS.
+
+**Old data is shown with words, not opacity.** A stale child position gets a warning chip with the phone's own wording and a muted marker. Faded text failed contrast.
+
+**Not decided.** Day grouping and an unseen count on Alerts (needs a stored marker), a logo, and how to handle the Android keyboard on the forms (check TEST-PLAN L9).
+
+**Not proven.** Nothing ran on a phone: TalkBack on the cards and the code, font scale, dark mode, the keyboard, the plot at 320 dp, the acknowledge flow with two parents. See TEST-PLAN section L.

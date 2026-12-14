@@ -11,6 +11,7 @@ import { describeLocationForSos, describeSignal } from './signalFlow';
 import { FORBIDDEN_PHRASES, SIGNAL_COPY, forbiddenIn } from './signalCopy';
 import type { Outcome } from './signalQueue';
 import { CHILD_COPY } from './childCopy';
+import { PARENT_COPY } from './parentCopy';
 import { SHELL_COPY } from './shellCopy';
 import { GALLERY_COPY } from '../../ui/src/galleryCopy';
 
@@ -39,6 +40,7 @@ function childStrings(): string[] {
   walk(GALLERY_COPY);
   walk(SHELL_COPY);
   walk(CHILD_COPY);
+  walk(PARENT_COPY);
   for (const c of CAPABILITIES) out.push(c.title, c.childText);
 
   const kinds: SignalKind[] = ['sos', 'pickup', 'ok'];

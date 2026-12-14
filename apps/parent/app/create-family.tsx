@@ -1,24 +1,21 @@
 import {
-  Button,
-  ErrorText,
-  Screen,
-  TextField,
+  PARENT_COPY,
   auth,
-  colors,
   createFamily,
   friendlyError,
   setFamilySession,
   signOutAndClear,
   validateDisplayName,
 } from '@kinwren/shared';
+import { Banner, Button, Screen, Text, TextField } from '@kinwren/ui';
 import { useState } from 'react';
-import { KeyboardAvoidingView, ScrollView, StyleSheet, Text } from 'react-native';
 
 export default function CreateFamilyScreen() {
   const [familyName, setFamilyName] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const copy = PARENT_COPY.createFamily;
 
   async function submit() {
     const problem =
@@ -42,45 +39,31 @@ export default function CreateFamilyScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }}>
-      <ScrollView keyboardShouldPersistTaps="handled">
-        <Screen>
-          <Text style={styles.title} accessibilityRole="header">
-            Create your family
-          </Text>
-          <Text style={styles.note}>
-            You become the first parent. Next you can make a code for your child's phone. Kinwren
-            saves the family name and the name you type here. Your email is not saved with them.
-          </Text>
-          <TextField
-            label="Family name"
-            value={familyName}
-            onChangeText={setFamilyName}
-            maxLength={60}
-          />
-          <TextField
-            label="Your name"
-            value={displayName}
-            onChangeText={setDisplayName}
-            maxLength={60}
-          />
-          <ErrorText>{error}</ErrorText>
-          <Button label="Create family" onPress={submit} busy={busy} />
-          <Button
-            label="Sign out"
-            kind="secondary"
-            onPress={() => {
-              const uid = auth().currentUser?.uid;
-              if (uid) void signOutAndClear(uid);
-            }}
-          />
-        </Screen>
-      </ScrollView>
-    </KeyboardAvoidingView>
+    <Screen title={copy.title}>
+      <Text tone="muted">{copy.note}</Text>
+      <TextField
+        label={copy.familyName}
+        value={familyName}
+        onChangeText={setFamilyName}
+        maxLength={60}
+      />
+      <TextField
+        label={copy.yourName}
+        value={displayName}
+        onChangeText={setDisplayName}
+        maxLength={60}
+      />
+      {error ? <Banner tone="warn" title={error} announce /> : null}
+      <Button size="lg" fullWidth label={copy.create} onPress={submit} busy={busy} />
+      <Button
+        variant="quiet"
+        fullWidth
+        label={copy.signOut}
+        onPress={() => {
+          const uid = auth().currentUser?.uid;
+          if (uid) void signOutAndClear(uid);
+        }}
+      />
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  title: { fontSize: 24, fontWeight: '700', color: colors.ink, marginTop: 24 },
-  note: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-});

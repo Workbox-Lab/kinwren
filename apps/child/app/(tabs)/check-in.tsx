@@ -57,7 +57,7 @@ export default function CheckInScreen() {
           onPress={() => setConfirmPickup(true)}
         />
       )}
-      {error ? <Banner tone="warn" title={error} /> : null}
+      {error ? <Banner tone="warn" title={error} announce /> : null}
       {views.pickup ? (
         <SignalCard
           kind="pickup"

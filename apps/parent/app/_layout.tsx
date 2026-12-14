@@ -26,7 +26,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 import { familyStorage } from '../src/familyStorage';
 import { NotificationBanner } from '../src/NotificationBanner';
-import { LEGACY_SCENE_BACKGROUND, tabScreenOptions } from '../src/shell';
+import { tabScreenOptions } from '../src/shell';
 import { useParentNotifications } from '../src/useNotifications';
 
 /** Window background that follows the theme, so no white flash shows behind a dark screen. */
@@ -108,12 +108,11 @@ function Root() {
   // also by the back button or a deep link.
   return (
     <>
-      {/* The sign-in and create-family screens are legacy white pages until they are rebuilt. */}
-      <StatusBar style={route === 'app' ? 'auto' : 'dark'} />
+      <StatusBar style="auto" />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: LEGACY_SCENE_BACKGROUND },
+          contentStyle: { backgroundColor: theme.colors.bg },
         }}
       >
         <Stack.Protected guard={route === 'sign-in'}>

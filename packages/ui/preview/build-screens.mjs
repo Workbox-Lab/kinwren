@@ -17,8 +17,8 @@ const [mode, screenFile, outName] = process.argv.slice(2);
 const dist = join(here, 'dist');
 mkdirSync(dist, { recursive: true });
 
-// The old transparency card was removed from the tree; the before-screens and the mock of
-// @kinwren/shared still import it, so it always comes from git.
+// The old transparency card was removed from the tree; the mock of @kinwren/shared still exports
+// it (the old child Home needs it), so it always comes from git, at the commit that had it.
 const ref = process.env.BEFORE_REF ?? 'de89579';
 const oldDir = join(dist, 'before-src');
 const oldCard = 'packages/shared/src/TransparencyCard.tsx';
@@ -26,7 +26,7 @@ mkdirSync(dirname(join(oldDir, oldCard)), { recursive: true });
 for (const f of ['TransparencyCard.tsx', 'ui.tsx', 'capabilities.ts', 'schema.ts']) {
   writeFileSync(
     join(oldDir, 'packages/shared/src', f),
-    execFileSync('git', ['show', `${ref}:packages/shared/src/${f}`], { cwd: root }),
+    execFileSync('git', ['show', `de89579:packages/shared/src/${f}`], { cwd: root }),
   );
 }
 let screenPath = join(root, screenFile);
@@ -38,6 +38,10 @@ if (mode === 'before') {
     writeFileSync(join(out, f), execFileSync('git', ['show', `${ref}:${f}`], { cwd: root }));
   }
   screenPath = join(out, screenFile);
+  for (const f of ['apps/parent/src/ComingLater.tsx']) {
+    mkdirSync(dirname(join(out, f)), { recursive: true });
+    writeFileSync(join(out, f), execFileSync('git', ['show', `${ref}:${f}`], { cwd: root }));
+  }
   signalCardPath = join(out, 'apps/child/src/SignalCard.tsx');
 }
 
@@ -82,6 +86,15 @@ await build({
         // The apps' own hooks and the SignalCard wrapper (new or old, by mode).
         b.onResolve({ filter: /\/src\/(signals|useSignals|useLocationSharing|useMonitoringState)$/ }, () => ({
           path: mock('app.tsx'),
+        }));
+        b.onResolve({ filter: /\/src\/(useFamilyData|useNotifications)$/ }, () => ({
+          path: mock('parent.tsx'),
+        }));
+        b.onResolve({ filter: /\/src\/ComingLater$/ }, () => ({
+          path:
+            mode === 'before'
+              ? join(oldDir, 'apps/parent/src/ComingLater.tsx')
+              : join(root, 'apps/parent/src/ComingLater.tsx'),
         }));
         b.onResolve({ filter: /shared\/src\/TransparencyCard$/ }, () => ({
           path: join(oldDir, oldCard),
