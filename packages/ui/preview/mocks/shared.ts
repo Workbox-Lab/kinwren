@@ -1,7 +1,8 @@
 // Stand-in for @kinwren/shared in the screen preview: the real pure modules, plus fixed answers
 // for the few things that need Firebase. Preview only; never imported by the apps.
-// Old UI: removed from the tree, so the build script always supplies it from git (before screens).
-export * from '../../../shared/src/ui';
+// Old UI and old transparency card: removed from the tree. The build script resolves these two
+// names to copies taken from git, so the old (before) screens can still be drawn.
+export * from 'old-shared-ui';
 export * from '../../../shared/src/signalCopy';
 export * from '../../../shared/src/signalFlow';
 export * from '../../../shared/src/capabilities';
@@ -10,11 +11,12 @@ export * from '../../../shared/src/childSession';
 export * from '../../../shared/src/schema';
 export * from '../../../shared/src/alertsModel';
 export * from '../../../shared/src/shellCopy';
-export * from '../../../shared/src/TransparencyCard';
+export * from 'old-transparency-card';
 export * from '../../../shared/src/signalQueue';
 export * from '../../../shared/src/childCopy';
 export * from '../../../shared/src/noticeLayout';
 export * from '../../../shared/src/parentCopy';
+export * from '../../../shared/src/placesForm';
 export * from '../../../shared/src/parentSession';
 export * from '../../../shared/src/authErrors';
 export * from '../../../shared/src/locationView';

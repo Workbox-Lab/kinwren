@@ -108,6 +108,8 @@ export const PARENT_COPY = {
     /** The limits are stated plainly: a place alert is late, and a small circle is not reliable. */
     note: (minRadius: number, maxPlaces: number) =>
       `Your child sees these places. Alerts need two position updates in a row on the other side, so they can arrive a few minutes late. The smallest radius is ${minRadius} m because phone positions are not precise enough for less. You can have up to ${maxPlaces} places.`,
+    noteTitle: 'Place alerts are not instant',
+    choosePosition: 'Choose a position first',
     empty: 'No places yet. Add one below.',
     subtitle: (kind: string, radius: number) => `${kind}, radius ${radius} m`,
     delete: (name: string) => `Delete ${name}`,

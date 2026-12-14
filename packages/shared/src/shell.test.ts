@@ -733,6 +733,25 @@ describe('parent Places', () => {
     expect(code.indexOf('copy.standingHere')).toBeLessThan(code.indexOf('label={copy.nameLabel}'));
     expect(code).toContain('copy.useChild(r.card.name');
   });
+  it('saving with no position asks for one and does not call savePlace', () => {
+    const code = src();
+    const ask = code.indexOf('if (!hasPosition(lat, lng)) {');
+    expect(ask).toBeGreaterThan(-1);
+    expect(code.indexOf('await savePlace(')).toBeGreaterThan(ask);
+    const block = code.slice(ask, code.indexOf('try {', ask));
+    expect(block).toContain('setMessage(copy.choosePosition)');
+    expect(block).toContain('setShowCoords(true)');
+    expect(block).toContain('return;');
+    expect(PARENT_COPY.places.choosePosition).toBe('Choose a position first');
+  });
+  it('the coordinate fields start closed', () => {
+    expect(src()).toContain('const [showCoords, setShowCoords] = useState(false);');
+  });
+  it('the limits banner has a short title and the full text as its detail', () => {
+    expect(src()).toContain('title={copy.noteTitle}');
+    expect(src()).toContain('detail={copy.note(PLACES.minRadiusM, PLACES.maxPerFamily)}');
+    expect(PARENT_COPY.places.noteTitle.length).toBeLessThan(40);
+  });
   it('cannot save past the limit, and a save error is announced', () => {
     expect(src()).toContain('disabled={full}');
     expect(src()).toContain('<Banner tone="warn" title={message} announce />');
@@ -745,21 +764,94 @@ describe('the old UI is gone and the device checklist points at real rows', () =
     expect(existsSync(join(ROOT, 'packages/shared/src/ui.tsx'))).toBe(false);
     expect(read('packages/shared/src/index.ts')).not.toMatch(/from '\.\/ui'/);
   });
-  it('TEST-PLAN section M only names rows that exist in sections J, K, L and Places', () => {
+  // Rows named in section M, with ranges ("K8 to K11") read in full.
+  const planParts = () => {
     const plan = read('docs/TEST-PLAN-ANDROID.md');
     const m = plan.slice(
       plan.indexOf('## M. Final device pass'),
       plan.indexOf('## What this plan does not cover'),
     );
-    expect(m.length).toBeGreaterThan(1000);
-    const refs = new Set(
-      [...m.matchAll(/\|[^|]*\|[^|]*\|[^|]*\|\s*([^|]*?)\s*\|\s*$/gm)].flatMap((x) =>
-        [...x[1]!.matchAll(/\b([JKLP]\d+)\b/g)].map((y) => y[1]!),
-      ),
-    );
-    expect(refs.size).toBeGreaterThan(15);
-    for (const id of refs) {
+    // Only the last column of the M rows counts: a row id mentioned in prose does not.
+    const toFill = m
+      .split('\n')
+      .filter((l) => /^\| M\d+\s+\|/.test(l))
+      .map(
+        (l) =>
+          l
+            .split('|')
+            .filter((c) => c.trim() !== '')
+            .pop() ?? '',
+      )
+      .join(' ; ');
+    return { plan, m: toFill };
+  };
+  const expandRefs = (text: string): Set<string> => {
+    const out = new Set<string>();
+    for (const x of text.matchAll(/\b([JKLP])(\d+)(?:\s+to\s+(?:[JKLP])?(\d+))?\b/g)) {
+      const from = Number(x[2]);
+      const to = x[3] ? Number(x[3]) : from;
+      for (let n = from; n <= to; n++) out.add(`${x[1]}${n}`);
+    }
+    return out;
+  };
+  const rowIds = (plan: string, letter: string) =>
+    [...plan.matchAll(new RegExp(`^\\| (${letter}\\d+)\\s+\\|`, 'gm'))].map((x) => x[1]!);
+  // Rows deliberately left out of section M. Empty: every J, K and L row must be named there.
+  const EXCLUDED: string[] = [];
+
+  it('TEST-PLAN section M only names rows that exist, and reads ranges in full', () => {
+    const { plan, m } = planParts();
+    expect(m.length).toBeGreaterThan(100);
+    expect([...expandRefs('K8 to K11, L3')].sort()).toEqual(['K10', 'K11', 'K8', 'K9', 'L3']);
+    for (const id of expandRefs(m)) {
       expect(plan, id).toMatch(new RegExp(`^\\| ${id}\\s+\\|`, 'm'));
     }
+  });
+  it('every J, K and L row is named in section M or in an explicit exclusions list', () => {
+    const { plan, m } = planParts();
+    const named = expandRefs(m);
+    const all = ['J', 'K', 'L'].flatMap((l) => rowIds(plan, l));
+    expect(all.length).toBeGreaterThan(30);
+    expect(all.filter((id) => !named.has(id) && !EXCLUDED.includes(id))).toEqual([]);
+  });
+});
+
+describe('parent copy: function-valued entries are scanned too', () => {
+  const SAMPLES: unknown[][] = [
+    [1],
+    [150, 10],
+    ['Home', 150],
+    ['Mia', 'updated 4 min ago'],
+    ['-26.2', '28.04'],
+    ['x'],
+  ];
+  const collect = (v: unknown, out: string[]) => {
+    if (typeof v === 'string') out.push(v);
+    else if (typeof v === 'function') {
+      for (const args of SAMPLES) {
+        try {
+          collect((v as (...a: unknown[]) => unknown)(...args), out);
+        } catch {
+          /* wrong arguments for this function: skip */
+        }
+      }
+    } else if (v && typeof v === 'object') Object.values(v).forEach((x) => collect(x, out));
+  };
+  it('calls every function with sample arguments and finds no forbidden phrase', () => {
+    const out: string[] = [];
+    collect(PARENT_COPY, out);
+    const fns =
+      JSON.stringify(PARENT_COPY, (_k, v) => (typeof v === 'function' ? '__fn__' : v)).match(
+        /__fn__/g,
+      ) ?? [];
+    expect(fns.length).toBeGreaterThanOrEqual(10);
+    expect(out.some((x) => x.includes('a few minutes late'))).toBe(true);
+    expect(out.some((x) => x.includes('last known position'))).toBe(true);
+    expect(out.flatMap((x) => forbiddenIn(x))).toEqual([]);
+  });
+  it('the scanner would catch a forbidden phrase inside a function', () => {
+    const out: string[] = [];
+    collect({ f: (n: number) => `Alerts always arrive within ${n} minutes.` }, out);
+    expect(out.flatMap((x) => forbiddenIn(x)).length).toBeGreaterThan(0);
   });
 });

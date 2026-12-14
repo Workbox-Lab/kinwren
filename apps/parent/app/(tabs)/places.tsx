@@ -4,6 +4,7 @@ import {
   PLACE_KIND_LABELS,
   PLACES,
   deletePlace,
+  hasPosition,
   savePlace,
   useFamilySession,
   type PlaceKind,
@@ -67,6 +68,12 @@ export default function PlacesScreen() {
 
   async function add() {
     setMessage(null);
+    // An empty position would be saved as 0, 0. Ask for one, and show the fields.
+    if (!hasPosition(lat, lng)) {
+      setShowCoords(true);
+      setMessage(copy.choosePosition);
+      return;
+    }
     try {
       await savePlace({
         familyId: familyId!,
@@ -105,7 +112,11 @@ export default function PlacesScreen() {
 
   return (
     <Screen topInset={false} bottomInset={false}>
-      <Banner tone="info" title={copy.note(PLACES.minRadiusM, PLACES.maxPerFamily)} />
+      <Banner
+        tone="info"
+        title={copy.noteTitle}
+        detail={copy.note(PLACES.minRadiusM, PLACES.maxPerFamily)}
+      />
 
       {(places ?? []).length === 0 && places ? <Text tone="muted">{copy.empty}</Text> : null}
       {(places ?? []).map((p) => (
