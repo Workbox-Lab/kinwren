@@ -1,12 +1,12 @@
-import { Button, EmptyState, ErrorText, SIGNAL_COPY, Screen, colors } from '@kinwren/shared';
+import { SIGNAL_COPY } from '@kinwren/shared';
+import { Banner, Button, Card, Screen, Text, Tile } from '@kinwren/ui';
 import { useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SignalCard } from '../../src/SignalCard';
 import { cancelPress, pressSignal } from '../../src/signals';
 import { useSignals } from '../../src/useSignals';
 
 export default function CheckInScreen() {
-  const { views } = useSignals();
+  const { views, now } = useSignals();
   const [confirmPickup, setConfirmPickup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,54 +28,54 @@ export default function CheckInScreen() {
   };
 
   return (
-    <ScrollView>
-      <Screen>
-        <EmptyState title="Check in" body={SIGNAL_COPY.checkInIntro} />
-        <Button label={SIGNAL_COPY.okLabel} busy={busy} onPress={() => void send('ok')} />
-        {confirmPickup ? (
-          <View style={styles.box}>
-            <Text style={styles.text}>{SIGNAL_COPY.pickupConfirm}</Text>
-            <Button
-              label={SIGNAL_COPY.pickupConfirmYes}
-              busy={busy}
-              onPress={() => void send('pickup')}
-            />
-            <Button
-              kind="secondary"
-              label={SIGNAL_COPY.pickupConfirmNo}
-              onPress={() => setConfirmPickup(false)}
-            />
-          </View>
-        ) : (
+    <Screen topInset={false} bottomInset={false}>
+      <Text tone="muted">{SIGNAL_COPY.checkInIntro}</Text>
+      <Tile label={SIGNAL_COPY.okLabel} icon="smile" busy={busy} onPress={() => void send('ok')} />
+      {confirmPickup ? (
+        <Card tone="warn" icon="car" title={SIGNAL_COPY.pickupLabel}>
+          <Text>{SIGNAL_COPY.pickupConfirm}</Text>
           <Button
-            kind="secondary"
-            label={SIGNAL_COPY.pickupLabel}
-            onPress={() => setConfirmPickup(true)}
+            size="lg"
+            fullWidth
+            label={SIGNAL_COPY.pickupConfirmYes}
+            busy={busy}
+            onPress={() => void send('pickup')}
           />
-        )}
-        <ErrorText>{error}</ErrorText>
-        {views.pickup ? (
-          <SignalCard
-            kind="pickup"
-            press={views.pickup}
-            onCancel={(id) => void cancelPress(id)}
-            onSafe={(id) => void send('ok', id)}
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            label={SIGNAL_COPY.pickupConfirmNo}
+            onPress={() => setConfirmPickup(false)}
           />
-        ) : null}
-        {views.ok ? (
-          <SignalCard
-            kind="ok"
-            press={views.ok}
-            onCancel={(id) => void cancelPress(id)}
-            onSafe={() => undefined}
-          />
-        ) : null}
-      </Screen>
-    </ScrollView>
+        </Card>
+      ) : (
+        <Tile
+          variant="soft"
+          label={SIGNAL_COPY.pickupLabel}
+          icon="car"
+          onPress={() => setConfirmPickup(true)}
+        />
+      )}
+      {error ? <Banner tone="warn" title={error} /> : null}
+      {views.pickup ? (
+        <SignalCard
+          kind="pickup"
+          press={views.pickup}
+          now={now}
+          onCancel={(id) => void cancelPress(id)}
+          onSafe={(id) => void send('ok', id)}
+        />
+      ) : null}
+      {views.ok ? (
+        <SignalCard
+          kind="ok"
+          press={views.ok}
+          now={now}
+          onCancel={(id) => void cancelPress(id)}
+          onSafe={() => undefined}
+        />
+      ) : null}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  box: { borderWidth: 1, borderColor: '#d9dee5', borderRadius: 12, padding: 12, gap: 8 },
-  text: { fontSize: 15, lineHeight: 21, color: colors.ink },
-});

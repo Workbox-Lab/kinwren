@@ -1,74 +1,51 @@
-import { DISCLOSURE, Screen, colors, type PermissionFlowStep } from '@kinwren/shared';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CHILD_COPY, DISCLOSURE, disclosureGroups } from '@kinwren/shared';
+import { Banner, Button, Card, Screen, Text } from '@kinwren/ui';
 import { useLocationSharing } from '../src/useLocationSharing';
-
-const ACTION: Partial<Record<PermissionFlowStep, string>> = {
-  notifications: 'Allow notifications',
-  foreground: 'Allow location',
-  background: 'Allow all the time',
-  ready: 'Start sharing',
-};
 
 export default function LocationScreen() {
   const s = useLocationSharing();
+  const copy = CHILD_COPY.location;
+  const groups = disclosureGroups(DISCLOSURE.body);
+  const action = copy.actions[s.step];
   return (
-    <ScrollView>
-      <Screen>
-        <View style={styles.card}>
-          <Text style={styles.title}>{s.status.headline}</Text>
-          <Text style={styles.body}>{s.status.detail}</Text>
-        </View>
+    <Screen topInset={false} bottomInset={false}>
+      <Card tone="soft" icon="map-pin" title={s.status.headline}>
+        <Text>{s.status.detail}</Text>
+      </Card>
 
-        {s.startFailed && (
-          <Text style={styles.body}>
-            Android did not let Kinwren start sharing. Nothing is shared. Open the app again to
-            retry.
-          </Text>
-        )}
+      {s.startFailed && <Banner tone="warn" title={copy.startFailed} />}
 
-        {s.step === 'disclosure' && (
-          <View style={styles.card}>
-            <Text style={styles.title}>{DISCLOSURE.title}</Text>
-            {DISCLOSURE.body.map((line) => (
-              <Text key={line} style={styles.body}>
-                {line}
-              </Text>
+      {s.step === 'disclosure' && (
+        <>
+          {/* Three cards, no wording changed. The accept button is the last thing on the page, in
+              the scrolling content (not pinned), so reaching it means scrolling past all of it. */}
+          {/* The notice keeps its own title: it names what the child is agreeing to. */}
+          <Card icon="eye" title={DISCLOSURE.title}>
+            <Text variant="bodyStrong">{copy.seeHeading}</Text>
+            {groups.see.map((line) => (
+              <Text key={line}>{line}</Text>
             ))}
-            <Pressable
-              style={styles.button}
-              onPress={s.acceptDisclosure}
-              accessibilityRole="button"
-            >
-              <Text style={styles.buttonText}>{DISCLOSURE.accept}</Text>
-            </Pressable>
-          </View>
-        )}
+          </Card>
+          <Card icon="lock" title={copy.stopHeading}>
+            {groups.stop.map((line) => (
+              <Text key={line}>{line}</Text>
+            ))}
+          </Card>
+          <Card icon="shield" title={copy.notHeading}>
+            {groups.not.map((line) => (
+              <Text key={line}>{line}</Text>
+            ))}
+          </Card>
+          <Button size="lg" fullWidth label={DISCLOSURE.accept} onPress={s.acceptDisclosure} />
+        </>
+      )}
 
-        {ACTION[s.step] && (
-          <Pressable
-            style={styles.button}
-            onPress={() => void s.advance()}
-            accessibilityRole="button"
-          >
-            <Text style={styles.buttonText}>{ACTION[s.step]}</Text>
-          </Pressable>
-        )}
-        {(s.step === 'background' || s.step === 'foreground') && (
-          <Pressable style={styles.link} onPress={s.openSettings} accessibilityRole="link">
-            <Text style={styles.linkText}>Open Android settings</Text>
-          </Pressable>
-        )}
-      </Screen>
-    </ScrollView>
+      {action && s.step !== 'disclosure' && (
+        <Button size="lg" fullWidth label={action} onPress={() => void s.advance()} />
+      )}
+      {(s.step === 'background' || s.step === 'foreground') && (
+        <Button variant="quiet" fullWidth label={copy.openSettings} onPress={s.openSettings} />
+      )}
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { borderWidth: 1, borderColor: colors.line, borderRadius: 12, padding: 16, gap: 8 },
-  title: { fontSize: 18, fontWeight: '600', color: colors.ink },
-  body: { fontSize: 15, color: colors.muted, lineHeight: 21 },
-  button: { backgroundColor: colors.accent, borderRadius: 10, padding: 14, alignItems: 'center' },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '600' },
-  link: { padding: 8, alignItems: 'center' },
-  linkText: { color: colors.accent, fontSize: 15 },
-});

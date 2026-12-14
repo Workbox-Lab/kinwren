@@ -31,3 +31,6 @@ export {
   bannerAutoDismissMs,
   type RouteSpec,
 } from './shell';
+export { Tile } from './Tile';
+export { ProgressBar, shareLeft } from './ProgressBar';
+export { SosCircle } from './SosCircle';

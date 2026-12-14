@@ -291,3 +291,17 @@ Tested as pure functions (`signOutGate.test.ts`, `membership.test.ts`), includin
 **No new permission.** `expo-system-ui` and `react-native-svg` are native modules and need a new dev-client build per app. `npm run prebuild:check` shows the same permission lists.
 
 **Not proven.** Nothing ran on a phone: tab bar, TalkBack, dark mode, window background flash, keyboard resize and the banner are all unverified (TEST-PLAN section J).
+
+## 28. Child screens on the design system (design PR 3)
+
+**What changed.** Every child screen (Home, SOS, Check in, Location, the pairing notice, About, Screen time, Chat) is built on `@kinwren/ui`. The child app has no legacy white scene left. No behaviour, queue, `armStep` or copy changed, and there is no new permission or dependency.
+
+**SOS.** The cancel window keeps decision 26's ruling: Cancel is a secondary-style button away from where the SOS circle sat, the countdown is the focal element, and the circle is not a control while armed. The status card never folds for a press that was not sent. One short vibration when SOS arms, none on a result and no sound (a buzz on "stored" or "push sent" would read as a promise of help). There is still no SOS shortcut on Home.
+
+**Notices.** The location disclosure and the pairing notice keep their exact wording and put the accept button last in the scrolling content. Not a pinned footer (the review's M7). Not a button that unlocks after scrolling: reaching the button already means scrolling past everything, and the screen needs no scroll tracking. A screen-reader user can still jump straight to the button. That is a limit of this choice, not solved.
+
+**Home.** Every capability keeps its full text and who sees it on screen (the review's M8). `PRODUCT.md` is updated.
+
+**Still to decide.** Wording for step-by-step permission help ("Step 2 of 4" and one sentence of why), and whether Android needs `softwareKeyboardLayoutMode` set to `resize` for the pairing fields. Neither was guessed.
+
+**Not proven.** Nothing ran on a phone: hold and cancel feel, vibration, TalkBack on the hold and the arm action, font scale, dark mode, the keyboard, and the layout at 320 dp. See TEST-PLAN section K.

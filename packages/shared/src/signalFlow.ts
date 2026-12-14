@@ -92,6 +92,17 @@ export function armStep(
   }
 }
 
+/** How long the one short vibration lasts, in ms. No sound is ever played. */
+export const ARM_VIBRATION_MS = 40;
+
+/**
+ * True exactly once per press: when SOS has just armed (the hold finished, or the screen-reader
+ * action was used). Never on a result: "stored", "push sent" and "a parent opened it" must not
+ * buzz, because a buzz reads as "help is coming" and the copy says it is not promised.
+ */
+export const shouldVibrateOnArm = (prev: ArmState, next: ArmState): boolean =>
+  prev.s !== 'armed' && next.s === 'armed';
+
 /** Seconds left in the cancel window, rounded up, or null when it is not running. */
 export function cancelSecondsLeft(
   state: ArmState,

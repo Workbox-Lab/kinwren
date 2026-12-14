@@ -1,4 +1,4 @@
-import { SHELL_COPY } from '@kinwren/shared';
+import { CHILD_COPY, PAIRING_NOTICE, SHELL_COPY } from '@kinwren/shared';
 import { Card, Icon, ListRow, Screen, Text, useTheme } from '@kinwren/ui';
 import { useRouter } from 'expo-router';
 
@@ -20,6 +20,13 @@ export default function AboutScreen() {
           trailing={<Icon name="chevron-right" color={colors.muted} />}
           onPress={() => router.navigate('/location')}
         />
+      </Card>
+      <Card icon="shield" title={CHILD_COPY.about.noticeHeading}>
+        {PAIRING_NOTICE.lines.map((line) => (
+          <Text key={line} variant="small" tone="muted">
+            {line}
+          </Text>
+        ))}
       </Card>
       <Card title={copy.comingLaterHeading}>
         <ListRow

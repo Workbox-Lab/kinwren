@@ -63,6 +63,15 @@ export const SIGNAL_COPY = {
   sosBestEffort:
     'Best effort. It needs mobile data or Wi-Fi, can be delayed by battery settings or by Android stopping Kinwren, and parents may not see it in time. Kinwren does not call emergency services. In an emergency, call your local emergency number.',
   holdLabel: 'Hold for SOS',
+  holdHint: 'Press and hold for 2 seconds. You then have 5 seconds to cancel.',
+  savingOnPhone: 'Saving on this phone.',
+  howSosWorks: 'How SOS works',
+  positionHeading: 'Your last position',
+  /** Time lines on a status card: the exact time, and how long ago. Both are shown. */
+  pressedAt: (time: string) => `Pressed ${time}`,
+  timeAgo: (rel: string) => `${rel} ago`,
+  detailsShow: 'Show details',
+  detailsHide: 'Hide details',
   armActionLabel: 'Send SOS (starts the 5 second cancel window)',
   armedAnnounce: 'SOS is saved on this phone and sends in 5 seconds. Press Cancel to stop it.',
   holding: (secs: number) => `Keep holding. ${secs} second${secs === 1 ? '' : 's'} to go.`,

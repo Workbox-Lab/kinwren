@@ -98,7 +98,7 @@ Decision 24 has the reasons. What the child sees and does:
 
 ## Child notice and permission state
 
-The child app's Home tab shows a card (`packages/shared/src/TransparencyCard.tsx`) that, for every item in the data inventory, shows:
+The child app's Home tab (`apps/child/app/(tabs)/home.tsx`) shows a status card for location sharing, then a card that lists every item in the data inventory (the old `TransparencyCard` is gone). For each item it shows, all visible without a tap:
 
 - a plain-language sentence about what happens;
 - whether it is on, off, or not in this version, based on the real Android permission state where one exists (notifications today);

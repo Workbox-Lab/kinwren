@@ -6,15 +6,6 @@ import type { ComponentProps } from 'react';
 type TabBarFn = NonNullable<ComponentProps<typeof Tabs>['tabBar']>;
 type TabBarProps = Parameters<TabBarFn>[0];
 
-/**
- * Screens that have not moved to the new design draw their own white page with dark text, so they
- * keep a white scene in dark mode until they are rebuilt (child screens, a later change). Only the
- * chrome around them (header, tab bar) and the new screens follow the phone's dark setting.
- * Delete a route from this list when its screen is rebuilt on `@kinwren/ui`.
- */
-export const LEGACY_LIGHT_ROUTES: readonly string[] = ['home', 'check-in', 'sos'];
-export const LEGACY_SCENE_BACKGROUND = '#ffffff';
-
 /** Maps the router's tab state to the shared TabBar. Pressing a tab only navigates. */
 export function AppTabBar({ state, navigateToTab }: TabBarProps) {
   const items = CHILD_TABS.flatMap((t) => {
@@ -46,10 +37,6 @@ export function tabScreenOptions(theme: Theme) {
   } as const;
 }
 
-export function sceneStyleFor(route: string, theme: Theme) {
-  return {
-    backgroundColor: LEGACY_LIGHT_ROUTES.includes(route)
-      ? LEGACY_SCENE_BACKGROUND
-      : theme.colors.bg,
-  };
+export function sceneStyleFor(theme: Theme) {
+  return { backgroundColor: theme.colors.bg };
 }

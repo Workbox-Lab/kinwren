@@ -1,18 +1,14 @@
 import {
-  Button,
-  EmptyState,
-  ErrorText,
+  CHILD_COPY,
   PAIRING_NOTICE,
-  colors,
-  Screen,
-  TextField,
   cleanCodeInput,
+  pairingGroups,
   redeemPairingCode,
   setFamilySession,
   submitPairing,
 } from '@kinwren/shared';
+import { Banner, Button, Card, Screen, Text, TextField } from '@kinwren/ui';
 import { useState } from 'react';
-import { ScrollView, Text } from 'react-native';
 
 /**
  * Child entry. Step 1 is the notice, step 2 is name and code. All typed values live in this
@@ -44,50 +40,70 @@ export default function PairScreen() {
   }
 
   if (step === 'notice') {
+    const groups = pairingGroups(PAIRING_NOTICE.lines);
     return (
-      <ScrollView>
-        <Screen>
-          <EmptyState title={PAIRING_NOTICE.title} body={PAIRING_NOTICE.lines[0]}>
-            {PAIRING_NOTICE.lines.slice(1).map((line) => (
-              <Text key={line} style={{ marginTop: 8, color: colors.ink }}>
-                {line}
-              </Text>
-            ))}
-          </EmptyState>
-          <Button label={PAIRING_NOTICE.accept} onPress={() => setStep('entry')} />
-        </Screen>
-      </ScrollView>
+      <Screen>
+        {/* No wording changed. The accept button is the last thing on the page, so reaching it
+            means scrolling past the whole notice. */}
+        <Card icon="shield" title={PAIRING_NOTICE.title}>
+          {groups.main.map((line) => (
+            <Text key={line}>{line}</Text>
+          ))}
+        </Card>
+        <Card tone="warn" icon="info">
+          {groups.trust.map((line) => (
+            <Text key={line} variant="bodyStrong">
+              {line}
+            </Text>
+          ))}
+        </Card>
+        <Button
+          size="lg"
+          fullWidth
+          label={PAIRING_NOTICE.accept}
+          onPress={() => setStep('entry')}
+        />
+      </Screen>
     );
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled">
-      <Screen>
-        <TextField
-          label="Your name (your parents will see it)"
-          value={displayName}
-          onChangeText={setDisplayName}
-          autoCapitalize="words"
-          autoCorrect={false}
-          maxLength={60}
-          autoComplete="off"
-          importantForAutofill="no"
-        />
-        <TextField
-          label="Code from a parent"
-          value={code}
-          // Pasted text is cleaned of spaces and dashes; lower case is accepted and shown upper.
-          onChangeText={(t) => setCode(cleanCodeInput(t))}
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-          importantForAutofill="no"
-          spellCheck={false}
-          maxLength={40}
-        />
-        <ErrorText>{error}</ErrorText>
-        <Button label="Join the family" busy={busy} onPress={() => void send()} />
-        <Button label="Read the notice again" kind="secondary" onPress={() => setStep('notice')} />
-      </Screen>
-    </ScrollView>
+    <Screen>
+      <TextField
+        label={CHILD_COPY.pair.nameLabel}
+        value={displayName}
+        onChangeText={setDisplayName}
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={60}
+        autoComplete="off"
+        importantForAutofill="no"
+      />
+      <TextField
+        label={CHILD_COPY.pair.codeLabel}
+        value={code}
+        // Pasted text is cleaned of spaces and dashes; lower case is accepted and shown upper.
+        onChangeText={(t) => setCode(cleanCodeInput(t))}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="off"
+        importantForAutofill="no"
+        spellCheck={false}
+        maxLength={40}
+      />
+      {error ? <Banner tone="warn" title={error} /> : null}
+      <Button
+        size="lg"
+        fullWidth
+        label={CHILD_COPY.pair.join}
+        busy={busy}
+        onPress={() => void send()}
+      />
+      <Button
+        variant="quiet"
+        fullWidth
+        label={CHILD_COPY.pair.readAgain}
+        onPress={() => setStep('notice')}
+      />
+    </Screen>
   );
 }

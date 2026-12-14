@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  ARM_VIBRATION_MS,
   IDLE,
   armStep,
   cancelSecondsLeft,
@@ -8,6 +9,7 @@ import {
   holdSecondsLeft,
   isPressShown,
   serverViewOf,
+  shouldVibrateOnArm,
   type ArmEvent,
   type ArmState,
   type ServerView,
@@ -392,4 +394,20 @@ describe('how long a press stays on screen', () => {
     expect(isPressShown(press('sos'), T + STATUS_SHOW_MS - 1)).toBe(true);
     expect(isPressShown(press('sos'), T + STATUS_SHOW_MS)).toBe(false);
   });
+});
+
+describe('arm vibration', () => {
+  it('buzzes once when SOS arms, and at no other change', () => {
+    const idle: ArmState = { s: 'idle' };
+    const arming: ArmState = { s: 'arming', since: 1 };
+    const armed: ArmState = { s: 'armed', armedAt: 2, id: null };
+    const armedWithId: ArmState = { s: 'armed', armedAt: 2, id: 'x' };
+    expect(shouldVibrateOnArm(arming, armed)).toBe(true);
+    expect(shouldVibrateOnArm(idle, armed)).toBe(true); // screen-reader action arms at once
+    expect(shouldVibrateOnArm(armed, armedWithId)).toBe(false); // the queue answered
+    expect(shouldVibrateOnArm(armed, idle)).toBe(false); // cancelled or window over
+    expect(shouldVibrateOnArm(idle, arming)).toBe(false); // holding
+    expect(shouldVibrateOnArm(idle, idle)).toBe(false);
+  });
+  it('is short', () => expect(ARM_VIBRATION_MS).toBeLessThanOrEqual(100));
 });

@@ -20,6 +20,7 @@ import {
   Icon,
   ListRow,
   SignalCard,
+  SosCircle,
   StateView,
   StatusChip,
   Text,
@@ -101,18 +102,8 @@ function AlertSample(props: { type: 'sos' | 'pickup' | 'ok'; status: 'accepted' 
   );
 }
 
-function SosCircle(props: { heldMs: number }) {
-  const { colors } = useTheme();
-  return (
-    <HoldRing heldMs={props.heldMs} holdMs={SIGNAL.holdMs} size={200}>
-      <View style={{ width: 168, height: 168, borderRadius: 84, backgroundColor: colors.sos, alignItems: 'center', justifyContent: 'center', gap: 4 }}>
-        <Icon name="alert-octagon" size={44} color={colors.onSos} />
-        <Text variant="display" chrome style={{ color: colors.onSos }}>
-          {G.sosWord}
-        </Text>
-      </View>
-    </HoldRing>
-  );
+function SosSample(props: { heldMs: number }) {
+  return <SosCircle word={G.sosWord} heldMs={props.heldMs} holdMs={SIGNAL.holdMs} />;
 }
 
 function Swatches() {
@@ -206,9 +197,9 @@ function Gallery() {
       </Section>
       <Section title="SOS circle with hold ring: 0, half, full">
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>
-          <SosCircle heldMs={0} />
-          <SosCircle heldMs={SIGNAL.holdMs / 2} />
-          <SosCircle heldMs={SIGNAL.holdMs} />
+          <SosSample heldMs={0} />
+          <SosSample heldMs={SIGNAL.holdMs / 2} />
+          <SosSample heldMs={SIGNAL.holdMs} />
         </View>
         <Text variant="small" tone="muted">{SIGNAL_COPY.holdLabel}</Text>
       </Section>

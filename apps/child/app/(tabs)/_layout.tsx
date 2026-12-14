@@ -13,7 +13,7 @@ export default function TabsLayout() {
         <Tabs.Screen
           key={t.route}
           name={t.route}
-          options={{ title: SHELL_COPY.tabs[t.route], sceneStyle: sceneStyleFor(t.route, theme) }}
+          options={{ title: SHELL_COPY.tabs[t.route], sceneStyle: sceneStyleFor(theme) }}
         />
       ))}
     </Tabs>
